@@ -43,4 +43,559 @@
 
     <!-- Navigation Tabs -->
     <div class="max-w-xl mx-auto flex border-t border-gray-100 bg-white">
-      <button id="tab-btn-check" onclick="switchTab('check')"
+      <button id="tab-btn-check" onclick="switchTab('check')" class="flex-1 py-3 text-sm text-center tab-active">
+        🔍 เช็คราคาสินค้า
+      </button>
+      <button id="tab-btn-add" onclick="switchTab('add')" class="flex-1 py-3 text-sm text-center tab-inactive">
+        📸 สแกน OCR / บันทึก
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-xl mx-auto px-4 pt-4">
+
+    <!-- Status Banner -->
+    <div id="status-banner" class="hidden mb-3 px-4 py-2.5 rounded-xl text-sm font-medium"></div>
+
+    <!-- ========================================== -->
+    <!-- TAB 1: PRICE CHECKER                       -->
+    <!-- ========================================== -->
+    <section id="tab-check" class="space-y-4">
+      <!-- Search & Compare Box -->
+      <div class="bg-white p-4 rounded-2xl shadow-sm space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-gray-500 mb-1">ค้นหาสินค้าที่เคยซื้อ</label>
+          <input id="search-input" type="text" oninput="renderList()"
+            placeholder="พิมพ์ชื่อสินค้า เช่น ทิชชู่เปียก, อาหารแมว, แชมพู..."
+            class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-medium text-gray-500 mb-1">เทียบราคาต่อหน่วยตอนนี้ (฿)</label>
+            <input id="compare-price" type="number" step="0.01" oninput="renderList()"
+              placeholder="เช่น 29.50"
+              class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-500 mb-1">เรียงลำดับตาม</label>
+            <select id="sort-select" onchange="renderList()"
+              class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="price_asc">ราคาต่อหน่วย ถูกสุดก่อน</option>
+              <option value="date_desc">วันที่ซื้อ ล่าสุดก่อน</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary Stats -->
+      <div id="summary-box" class="hidden grid grid-cols-2 gap-3">
+        <div class="bg-emerald-50 border border-emerald-200 p-3.5 rounded-2xl">
+          <p class="text-xs text-emerald-700 font-medium">🏆 ถูกสุดที่เคยซื้อ (ต่อหน่วย)</p>
+          <p id="stat-best-price" class="text-xl font-bold text-emerald-800 mt-0.5">-</p>
+          <p id="stat-best-meta" class="text-[11px] text-emerald-600 mt-0.5 truncate">-</p>
+        </div>
+        <div class="bg-blue-50 border border-blue-200 p-3.5 rounded-2xl">
+          <p class="text-xs text-blue-700 font-medium">🕒 ซื้อล่าสุด (ต่อหน่วย)</p>
+          <p id="stat-latest-price" class="text-xl font-bold text-blue-800 mt-0.5">-</p>
+          <p id="stat-latest-meta" class="text-[11px] text-blue-600 mt-0.5 truncate">-</p>
+        </div>
+      </div>
+
+      <!-- Compare Verdict Banner -->
+      <div id="compare-verdict" class="hidden p-3.5 rounded-2xl text-sm font-medium text-center"></div>
+
+      <!-- Item List -->
+      <div id="loading-indicator" class="hidden text-center py-8 text-gray-400 text-sm">
+        กำลังโหลดข้อมูลจาก Google Sheets...
+      </div>
+      <div id="items-container" class="space-y-2.5"></div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 2: OCR & ADD FORM                      -->
+    <!-- ========================================== -->
+    <section id="tab-add" class="hidden space-y-4">
+
+      <!-- OCR Upload Card -->
+      <div class="bg-white p-4 rounded-2xl shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-gray-800">📸 สแกนหน้าจอออเดอร์ (Tesseract OCR)</h2>
+          <span class="text-[11px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full">ฟรี · ไทย+อังกฤษ</span>
+        </div>
+
+        <label class="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-blue-300 rounded-xl cursor-pointer bg-blue-50/50 hover:bg-blue-50 transition">
+          <div class="text-center px-3">
+            <p class="text-sm font-medium text-blue-700">แตะเพื่อเลือกรูปแคปหน้าจอออเดอร์</p>
+            <p class="text-xs text-gray-500 mt-1">แนะนำครอปเฉพาะส่วนชื่อสินค้าและยอดชำระจะอ่านแม่นขึ้น</p>
+          </div>
+          <input id="ocr-file-input" type="file" accept="image/*" class="hidden" onchange="runOCR(event)" />
+        </label>
+
+        <!-- Preview & Progress -->
+        <div id="ocr-progress-box" class="hidden space-y-2">
+          <div class="flex justify-between text-xs text-gray-600">
+            <span id="ocr-status-text">กำลังโหลดชุดภาษา tha+eng...</span>
+            <span id="ocr-percent-text">0%</span>
+          </div>
+          <div class="w-full bg-gray-200 rounded-full h-2">
+            <div id="ocr-progress-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-200" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Raw OCR Text Result -->
+        <div id="ocr-raw-box" class="hidden space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-medium text-gray-500">ข้อความที่อ่านได้จากภาพ (คัดลอกไปวางในช่องด้านล่างได้)</label>
+            <button type="button" onclick="document.getElementById('ocr-raw-box').classList.add('hidden')" class="text-xs text-gray-400">ซ่อน</button>
+          </div>
+          <textarea id="ocr-raw-text" rows="4" readonly
+            class="w-full p-2.5 text-xs bg-gray-50 border border-gray-200 rounded-xl text-gray-700 font-mono"></textarea>
+        </div>
+      </div>
+
+      <!-- Entry Form -->
+      <form id="add-form" onsubmit="submitForm(event)" class="bg-white p-4 rounded-2xl shadow-sm space-y-3">
+        <h2 class="text-sm font-semibold text-gray-800">📝 รายละเอียดสินค้า</h2>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-600 mb-1">วันที่ซื้อ *</label>
+            <input id="f-date" type="date" required
+              class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-600 mb-1">แพลตฟอร์ม *</label>
+            <select id="f-platform" class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white">
+              <option value="Shopee">Shopee</option>
+              <option value="Lazada">Lazada</option>
+              <option value="อื่นๆ">อื่นๆ</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">ชื่อเรียกสั้น / หมวดหมู่มาตรฐาน *</label>
+          <input id="f-shortname" type="text" list="shortname-list" required
+            placeholder="เช่น ทิชชู่เปียก, อาหารแมว, น้ำยาซักผ้า"
+            class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" />
+          <datalist id="shortname-list"></datalist>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">ชื่อสินค้าเต็ม (จากร้านค้า)</label>
+          <input id="f-productname" type="text"
+            placeholder="เช่น Kurin Care ทิชชู่เปียก 80 แผ่น แพ็ค 6"
+            class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">ชื่อร้านค้า</label>
+          <input id="f-shopname" type="text" placeholder="ไม่บังคับ"
+            class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" />
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-xs font-medium text-gray-600 mb-1">ยอดจ่ายสุทธิ (฿) *</label>
+            <input id="f-totalpaid" type="number" step="0.01" required oninput="calcUnitPrice()"
+              placeholder="0.00"
+              class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm font-semibold text-blue-700" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-600 mb-1">จำนวน *</label>
+            <input id="f-qty" type="number" step="0.01" value="1" required oninput="calcUnitPrice()"
+              class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-600 mb-1">หน่วย</label>
+            <input id="f-unit" type="text" value="ชิ้น" placeholder="ชิ้น/แพ็ค/ขวด"
+              class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" />
+          </div>
+        </div>
+
+        <!-- Live Unit Price Preview -->
+        <div class="bg-blue-50 border border-blue-100 rounded-xl p-3 flex items-center justify-between">
+          <span class="text-xs font-medium text-blue-800">ราคาจ่ายจริงต่อหน่วย:</span>
+          <span id="f-unitprice-preview" class="text-lg font-bold text-blue-700">฿0.00 / ชิ้น</span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">หมายเหตุ (เช่น ใช้โค้ดลด 20%, แฟลชเซลล์)</label>
+          <input id="f-note" type="text" placeholder="ไม่บังคับ"
+            class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" />
+        </div>
+
+        <button id="submit-btn" type="submit"
+          class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm shadow-sm transition">
+          💾 บันทึกลง Google Sheets
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <!-- === SETTINGS MODAL === -->
+  <div id="settings-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4">
+      <h3 class="text-base font-bold text-gray-800">⚙️ ตั้งค่า Google Apps Script URL</h3>
+      <p class="text-xs text-gray-500">วาง Web App URL ที่ได้จากการ Deploy Google Apps Script (บันทึกไว้ในเครื่องนี้)</p>
+      <input id="settings-url-input" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+        class="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs" />
+      <div class="flex justify-end gap-2">
+        <button onclick="closeSettings()" class="px-4 py-2 text-xs text-gray-600 bg-gray-100 rounded-xl">ยกเลิก</button>
+        <button onclick="saveSettings()" class="px-4 py-2 text-xs text-white bg-blue-600 rounded-xl font-medium">บันทึก</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // === CONFIG ===
+    const CONFIG = {
+      // นำ Web App URL จาก Google Apps Script มาวางที่นี่ได้เลย
+      SCRIPT_URL: '',
+      STORAGE_KEY_URL: 'shop_tracker_script_url'
+    };
+
+    // === STATE ===
+    let allItems = [];
+
+    // === INIT ===
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('f-date').valueAsDate = new Date();
+      const url = getScriptUrl();
+      if (!url) {
+        showBanner('กรุณากดปุ่ม ⚙️ มุมขวาบน เพื่อวาง Google Apps Script URL ก่อนเริ่มใช้งาน', 'warn');
+      } else {
+        loadData();
+      }
+    });
+
+    // === LOGIC: SETTINGS & NAVIGATION ===
+    function getScriptUrl() {
+      return localStorage.getItem(CONFIG.STORAGE_KEY_URL) || CONFIG.SCRIPT_URL;
+    }
+
+    function openSettings() {
+      document.getElementById('settings-url-input').value = getScriptUrl();
+      document.getElementById('settings-modal').classList.remove('hidden');
+    }
+
+    function closeSettings() {
+      document.getElementById('settings-modal').classList.add('hidden');
+    }
+
+    function saveSettings() {
+      const val = document.getElementById('settings-url-input').value.trim();
+      localStorage.setItem(CONFIG.STORAGE_KEY_URL, val);
+      closeSettings();
+      showBanner('บันทึก URL เรียบร้อย กำลังโหลดข้อมูล...', 'success');
+      loadData();
+    }
+
+    function switchTab(tab) {
+      const isCheck = tab === 'check';
+      document.getElementById('tab-check').classList.toggle('hidden', !isCheck);
+      document.getElementById('tab-add').classList.toggle('hidden', isCheck);
+      document.getElementById('tab-btn-check').className = `flex-1 py-3 text-sm text-center ${isCheck ? 'tab-active' : 'tab-inactive'}`;
+      document.getElementById('tab-btn-add').className = `flex-1 py-3 text-sm text-center ${!isCheck ? 'tab-active' : 'tab-inactive'}`;
+    }
+
+    function showBanner(msg, type = 'info') {
+      const el = document.getElementById('status-banner');
+      el.textContent = msg;
+      el.className = 'mb-3 px-4 py-2.5 rounded-xl text-sm font-medium ' + (
+        type === 'error' ? 'bg-red-100 text-red-700' :
+        type === 'warn'  ? 'bg-amber-100 text-amber-800' :
+        type === 'success' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+      );
+      el.classList.remove('hidden');
+      if (type === 'success') setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    // === LOGIC: DATA FETCH & RENDER ===
+    async function loadData() {
+      const url = getScriptUrl();
+      if (!url) return;
+
+      document.getElementById('loading-indicator').classList.remove('hidden');
+      try {
+        const res = await fetch(url);
+        const json = await res.json();
+        if (json.status === 'success') {
+          allItems = json.data || [];
+          updateShortNameSuggestions();
+          renderList();
+        } else {
+          showBanner('โหลดข้อมูลไม่สำเร็จ: ' + json.message, 'error');
+        }
+      } catch (err) {
+        showBanner('เชื่อมต่อ Google Sheets ไม่ได้ กรุณาตรวจสอบ URL', 'error');
+      } finally {
+        document.getElementById('loading-indicator').classList.add('hidden');
+      }
+    }
+
+    function updateShortNameSuggestions() {
+      const uniqueNames = [...new Set(allItems.map(i => i.ShortName).filter(Boolean))];
+      const datalist = document.getElementById('shortname-list');
+      datalist.innerHTML = uniqueNames.map(n => `<option value="${escapeHtml(n)}">`).join('');
+    }
+
+    function renderList() {
+      const query = document.getElementById('search-input').value.trim().toLowerCase();
+      const sortMode = document.getElementById('sort-select').value;
+      const compareVal = parseFloat(document.getElementById('compare-price').value);
+
+      let filtered = allItems.filter(item => {
+        if (!query) return true;
+        const hay = `${item.ShortName} ${item.ProductName} ${item.ShopName} ${item.Platform} ${item.Note}`.toLowerCase();
+        return hay.includes(query);
+      });
+
+      const container = document.getElementById('items-container');
+      const summaryBox = document.getElementById('summary-box');
+      const verdictBox = document.getElementById('compare-verdict');
+
+      if (filtered.length === 0) {
+        summaryBox.classList.add('hidden');
+        verdictBox.classList.add('hidden');
+        container.innerHTML = `<div class="text-center py-10 text-gray-400 text-sm">ไม่พบรายการสินค้า${query ? 'สำหรับ "' + escapeHtml(query) + '"' : ''}</div>`;
+        return;
+      }
+
+      const bestItem = filtered.reduce((min, cur) => Number(cur.UnitPrice) < Number(min.UnitPrice) ? cur : min, filtered[0]);
+      const latestItem = [...filtered].sort((a, b) => new Date(b.Date) - new Date(a.Date))[0];
+
+      summaryBox.classList.remove('hidden');
+      document.getElementById('stat-best-price').textContent = `฿${formatNum(bestItem.UnitPrice)} / ${bestItem.Unit || 'ชิ้น'}`;
+      document.getElementById('stat-best-meta').textContent = `${bestItem.Platform} · ${formatDate(bestItem.Date)}`;
+      document.getElementById('stat-latest-price').textContent = `฿${formatNum(latestItem.UnitPrice)} / ${latestItem.Unit || 'ชิ้น'}`;
+      document.getElementById('stat-latest-meta').textContent = `${latestItem.Platform} · ${formatDate(latestItem.Date)}`;
+
+      if (!isNaN(compareVal) && compareVal > 0) {
+        const bestPrice = Number(bestItem.UnitPrice);
+        const diff = compareVal - bestPrice;
+        const pct = bestPrice > 0 ? ((diff / bestPrice) * 100).toFixed(1) : 0;
+        verdictBox.classList.remove('hidden');
+        if (diff <= 0) {
+          verdictBox.className = 'p-3.5 rounded-2xl text-sm font-semibold text-center bg-emerald-100 text-emerald-800 border border-emerald-300';
+          verdictBox.textContent = `✅ คุ้มมาก! ถูกกว่าสถิติต่ำสุด ${Math.abs(pct)}% (ประหยัด ฿${formatNum(Math.abs(diff))}/หน่วย)`;
+        } else {
+          verdictBox.className = 'p-3.5 rounded-2xl text-sm font-semibold text-center bg-rose-100 text-rose-800 border border-rose-300';
+          verdictBox.textContent = `⚠️ แพงกว่าสถิติต่ำสุด +${pct}% (+฿${formatNum(diff)}/หน่วย)`;
+        }
+      } else {
+        verdictBox.classList.add('hidden');
+      }
+
+      if (sortMode === 'price_asc') {
+        filtered.sort((a, b) => Number(a.UnitPrice) - Number(b.UnitPrice));
+      } else {
+        filtered.sort((a, b) => new Date(b.Date) - new Date(a.Date));
+      }
+
+      container.innerHTML = filtered.map(item => {
+        const badgeClass = item.Platform === 'Shopee' ? 'badge-shopee' : item.Platform === 'Lazada' ? 'badge-lazada' : 'badge-other';
+        const isBest = item.ID === bestItem.ID && filtered.length > 1;
+        return `
+          <div class="bg-white p-3.5 rounded-2xl shadow-sm border ${isBest ? 'border-emerald-300' : 'border-gray-100'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${badgeClass}">${escapeHtml(item.Platform)}</span>
+                  ${isBest ? '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">🏆 ถูกสุด</span>' : ''}
+                  <span class="text-xs text-gray-400">${formatDate(item.Date)}</span>
+                </div>
+                <h3 class="text-sm font-bold text-gray-800 mt-1 truncate">${escapeHtml(item.ShortName || item.ProductName)}</h3>
+                ${item.ProductName && item.ProductName !== item.ShortName ? `<p class="text-xs text-gray-500 line-clamp-2 mt-0.5">${escapeHtml(item.ProductName)}</p>` : ''}
+                <p class="text-[11px] text-gray-400 mt-1">
+                  จ่ายรวม ฿${formatNum(item.TotalPaid)} (${item.Qty} ${escapeHtml(item.Unit || 'ชิ้น')})
+                  ${item.ShopName ? ` · ร้าน ${escapeHtml(item.ShopName)}` : ''}
+                </p>
+                ${item.Note ? `<p class="text-[11px] text-amber-600 mt-0.5">📝 ${escapeHtml(item.Note)}</p>` : ''}
+              </div>
+              <div class="text-right shrink-0">
+                <p class="text-base font-bold text-blue-700">฿${formatNum(item.UnitPrice)}</p>
+                <p class="text-[11px] text-gray-400">ต่อ ${escapeHtml(item.Unit || 'ชิ้น')}</p>
+                <button onclick="deleteItem('${item.ID}')" class="mt-2 text-[11px] text-gray-300 hover:text-red-500">ลบ</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // === LOGIC: TESSERACT.JS v5 OCR (tha+eng) ===
+    async function runOCR(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const progressBox = document.getElementById('ocr-progress-box');
+      const statusText = document.getElementById('ocr-status-text');
+      const percentText = document.getElementById('ocr-percent-text');
+      const progressBar = document.getElementById('ocr-progress-bar');
+      const rawBox = document.getElementById('ocr-raw-box');
+      const rawTextEl = document.getElementById('ocr-raw-text');
+
+      progressBox.classList.remove('hidden');
+      rawBox.classList.add('hidden');
+
+      try {
+        const worker = await Tesseract.createWorker('tha+eng', 1, {
+          logger: m => {
+            if (m.status) {
+              statusText.textContent = m.status === 'recognizing text' ? 'กำลังอ่านข้อความจากภาพ...' : 'กำลังเตรียมชุดภาษา tha+eng...';
+            }
+            if (typeof m.progress === 'number') {
+              const pct = Math.round(m.progress * 100);
+              percentText.textContent = pct + '%';
+              progressBar.style.width = pct + '%';
+            }
+          }
+        });
+
+        const { data: { text } } = await worker.recognize(file);
+        await worker.terminate();
+
+        rawTextEl.value = text.trim();
+        rawBox.classList.remove('hidden');
+        parseOCRTextToForm(text);
+        showBanner('สแกนเสร็จแล้ว กรุณาตรวจสอบและแก้ไขข้อมูลก่อนกดบันทึก', 'success');
+      } catch (err) {
+        showBanner('เกิดข้อผิดพลาดในการสแกนภาพ: ' + err.message, 'error');
+      } finally {
+        progressBox.classList.add('hidden');
+        event.target.value = '';
+      }
+    }
+
+    function parseOCRTextToForm(text) {
+      const lower = text.toLowerCase();
+
+      if (lower.includes('lazada') || lower.includes('ลาซาด้า')) {
+        document.getElementById('f-platform').value = 'Lazada';
+      } else if (lower.includes('shopee') || lower.includes('ช้อปปี้')) {
+        document.getElementById('f-platform').value = 'Shopee';
+      }
+
+      const priceMatches = [...text.matchAll(/(?:฿|THB|รวม|ชำระ|ทั้งหมด)\s*[:.]?\s*([\d,]+\.?\d*)/gi)]
+        .map(m => parseFloat(m[1].replace(/,/g, '')))
+        .filter(n => !isNaN(n) && n > 0);
+      if (priceMatches.length > 0) {
+        document.getElementById('f-totalpaid').value = priceMatches[priceMatches.length - 1];
+      }
+
+      const qtyMatch = text.match(/(?:x|×|จำนวน)\s*(\d+)/i);
+      if (qtyMatch && Number(qtyMatch[1]) > 0) {
+        document.getElementById('f-qty').value = Number(qtyMatch[1]);
+      }
+
+      const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 10);
+      if (lines.length > 0 && !document.getElementById('f-productname').value) {
+        document.getElementById('f-productname').value = lines[0];
+      }
+
+      calcUnitPrice();
+    }
+
+    // === LOGIC: FORM SUBMIT & DELETE ===
+    function calcUnitPrice() {
+      const total = parseFloat(document.getElementById('f-totalpaid').value) || 0;
+      const qty = parseFloat(document.getElementById('f-qty').value) || 1;
+      const unit = document.getElementById('f-unit').value.trim() || 'ชิ้น';
+      const unitPrice = qty > 0 ? total / qty : 0;
+      document.getElementById('f-unitprice-preview').textContent = `฿${formatNum(unitPrice)} / ${unit}`;
+    }
+
+    async function submitForm(e) {
+      e.preventDefault();
+      const url = getScriptUrl();
+      if (!url) {
+        openSettings();
+        return;
+      }
+
+      const btn = document.getElementById('submit-btn');
+      btn.disabled = true;
+      btn.textContent = '⏳ กำลังบันทึก...';
+
+      const payload = {
+        action: 'add',
+        Date: document.getElementById('f-date').value,
+        Platform: document.getElementById('f-platform').value,
+        ShortName: document.getElementById('f-shortname').value.trim(),
+        ProductName: document.getElementById('f-productname').value.trim(),
+        ShopName: document.getElementById('f-shopname').value.trim(),
+        TotalPaid: parseFloat(document.getElementById('f-totalpaid').value) || 0,
+        Qty: parseFloat(document.getElementById('f-qty').value) || 1,
+        Unit: document.getElementById('f-unit').value.trim() || 'ชิ้น',
+        Note: document.getElementById('f-note').value.trim()
+      };
+
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        if (json.status === 'success') {
+          showBanner('บันทึกข้อมูลลง Google Sheets เรียบร้อยแล้ว!', 'success');
+          document.getElementById('add-form').reset();
+          document.getElementById('f-date').valueAsDate = new Date();
+          document.getElementById('f-qty').value = 1;
+          document.getElementById('f-unit').value = 'ชิ้น';
+          document.getElementById('ocr-raw-box').classList.add('hidden');
+          calcUnitPrice();
+          await loadData();
+          switchTab('check');
+        } else {
+          showBanner('บันทึกไม่สำเร็จ: ' + json.message, 'error');
+        }
+      } catch (err) {
+        showBanner('ส่งข้อมูลไม่สำเร็จ: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '💾 บันทึกลง Google Sheets';
+      }
+    }
+
+    async function deleteItem(id) {
+      if (!confirm('ต้องการลบรายการนี้ใช่หรือไม่?')) return;
+      const url = getScriptUrl();
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'delete', id: id })
+        });
+        const json = await res.json();
+        if (json.status === 'success') {
+          showBanner('ลบรายการเรียบร้อย', 'success');
+          loadData();
+        }
+      } catch (err) {
+        showBanner('ลบไม่สำเร็จ: ' + err.message, 'error');
+      }
+    }
+
+    // === HELPERS ===
+    function formatNum(n) {
+      return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatDate(d) {
+      if (!d) return '-';
+      const dt = new Date(d);
+      if (isNaN(dt)) return d;
+      return dt.toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: '2-digit' });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+  </script>
+</body>
+</html>
