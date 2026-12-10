@@ -473,8 +473,8 @@
         ShopName: overrides.ShopName || '',
         ShortName: overrides.ShortName || '',
         ProductName: overrides.ProductName || '',
-        TotalPaid: overrides.TotalPaid !== undefined ? String(overrides.TotalPaid) : '',
-        Qty: overrides.Qty !== undefined ? String(overrides.Qty) : '1',
+        TotalPaid: overrides.TotalPaid !== undefined && overrides.TotalPaid !== null ? String(overrides.TotalPaid) : '',
+        Qty: overrides.Qty !== undefined && overrides.Qty !== null ? String(overrides.Qty) : '1',
         Unit: overrides.Unit || 'ชิ้น',
         Note: overrides.Note || ''
       };
@@ -821,6 +821,46 @@
       }
     }
 
+    // ดึงตัวเลขราคาที่มีแนวโน้มเป็นราคาสินค้า/ยอดจ่ายจากข้อความ OCR
+    function extractCandidatePrices(text) {
+      const results = [];
+      const lines = (text || '').split('\n').map(l => l.trim()).filter(Boolean);
+
+      for (const line of lines) {
+        // ข้ามบรรทัดที่เป็นเวลา (19:25), เปอร์เซ็นต์ (87%), หรือรหัสยาวๆ
+        if (/^\d{1,2}:\d{2}$/.test(line) || /%/.test(line)) continue;
+
+        // 1. จับเลขที่นำหน้าด้วย ฿, B, 8 (กรณี ฿ อ่านเพี้ยน) หรือตามหลังด้วย บาท/THB
+        const currencyMatches = [...line.matchAll(/(?:[฿B]\s*|บาท\s*|THB\s*)([\d,]+\.?\d*)/gi)];
+        for (const m of currencyMatches) {
+          const val = parseFloat(m[1].replace(/,/g, ''));
+          if (!isNaN(val) && val > 0 && val < 1000000) {
+            results.push(val);
+          }
+        }
+
+        // 2. จับเลขทศนิยม 2 ตำแหน่ง เช่น 92.00, 129.50
+        const decMatches = [...line.matchAll(/(?:^|[^\d:])(\d{1,6}\.\d{2})(?!\d)/g)];
+        for (const m of decMatches) {
+          const val = parseFloat(m[1]);
+          if (!isNaN(val) && val > 0 && val < 1000000) {
+            results.push(val);
+          }
+        }
+
+        // 3. จับตัวเลขจำนวนเต็มที่อยู่เดี่ยวๆ ในบรรทัด (เช่น "92" หรือ "137")
+        const standaloneInt = line.match(/^(?:฿|B)?\s*(\d{2,6})\s*$/);
+        if (standaloneInt) {
+          const val = parseInt(standaloneInt[1], 10);
+          if (!isNaN(val) && val > 0 && val < 1000000) {
+            results.push(val);
+          }
+        }
+      }
+
+      return results;
+    }
+
     function parseMultiItemsFromOCR(text, defaultShop = '') {
       const lower = (text || '').toLowerCase();
       let platform = 'Shopee';
@@ -845,7 +885,6 @@
       let nameBuffer = [];
       let detectedShop = defaultShop;
 
-      // พยายามดึงชื่อร้านค้าจากบรรทัดหัวร้านหรือคำที่บ่งบอกชื่อร้าน
       for (let i = 0; i < Math.min(rawLines.length, 10); i++) {
         const l = rawLines[i];
         const shopHeaderMatch = l.match(/^(?:Mall|ร้านแนะนำ|LazMall|ร้านค้า)\s*[:|｜-]?\s*(.+)/i);
@@ -876,22 +915,12 @@
           break;
         }
 
-        // จับราคาทั้งแบบมี ฿/B/ทศนิยม และแบบตัวเลขราคาที่อยู่เดี่ยวๆ ในบรรทัด (เช่น 92, 137, ฿129, 129.00)
-        const priceRegex = /(?:[฿B]\s*([\d,]+\.?\d*)|(?:^|\s)([\d,]+\.\d{2})(?:\s|$)|^(?:฿|B)?\s*(\d{1,6})(?:\s|$))/;
-        const pMatch = line.match(priceRegex);
+        const linePrices = extractCandidatePrices(line);
         const qMatch = line.match(/(?:^|\s)[x×]\s*(\d+)(?:\s|$)/i);
         const isVariantLine = /^(?:ตัวเลือกสินค้า|ตัวเลือก|สี|ขนาด|Option|Variation)/i.test(line);
 
-        // ป้องกันไม่ให้จับเวลา (เช่น 19:25) หรือเปอร์เซ็นต์แบตเตอรี่เป็นราคา
-        const looksLikeTimeOrPercent = /^\d{1,2}:\d{2}$/.test(line) || /%$/.test(line);
-
-        if ((pMatch && !looksLikeTimeOrPercent) || qMatch) {
-          let priceVal = '';
-          if (pMatch && !looksLikeTimeOrPercent) {
-            const rawNum = (pMatch[1] || pMatch[2] || pMatch[3] || '').replace(/,/g, '');
-            const parsed = parseFloat(rawNum);
-            if (!isNaN(parsed) && parsed > 0) priceVal = parsed;
-          }
+        if (linePrices.length > 0 || qMatch) {
+          const priceVal = linePrices.length > 0 ? linePrices[linePrices.length - 1] : '';
           const qtyVal = qMatch && Number(qMatch[1]) > 0 ? Number(qMatch[1]) : 1;
 
           const inlineText = line
@@ -915,8 +944,8 @@
             nameBuffer = [];
           } else if (items.length > 0) {
             const last = items[items.length - 1];
-            if (!last.TotalPaid && priceVal) last.TotalPaid = priceVal;
-            if (qMatch && qtyVal > 1) last.Qty = qtyVal;
+            if (!last.TotalPaid && priceVal !== '') last.TotalPaid = String(priceVal);
+            if (qMatch && qtyVal > 1) last.Qty = String(qtyVal);
           }
           continue;
         }
@@ -939,8 +968,18 @@
         }));
       }
 
-      if (items.length === 1 && !items[0].TotalPaid && grandTotal) {
-        items[0].TotalPaid = grandTotal;
+      // เติมราคาจากตัวเลขที่พบในภาพให้การ์ดที่ยอดจ่ายยังว่างอยู่
+      const allFoundPrices = extractCandidatePrices(text);
+      if (grandTotal && items.length === 1 && !items[0].TotalPaid) {
+        items[0].TotalPaid = String(grandTotal);
+      } else if (allFoundPrices.length > 0) {
+        let priceCursor = 0;
+        for (const it of items) {
+          if (!it.TotalPaid && priceCursor < allFoundPrices.length) {
+            it.TotalPaid = String(allFoundPrices[priceCursor]);
+            priceCursor++;
+          }
+        }
       }
 
       return items;
