@@ -472,27 +472,46 @@
     function parseOCRTextToForm(text) {
       const lower = text.toLowerCase();
 
+      // 1. Detect Platform
       if (lower.includes('lazada') || lower.includes('ลาซาด้า')) {
         document.getElementById('f-platform').value = 'Lazada';
-      } else if (lower.includes('shopee') || lower.includes('ช้อปปี้')) {
+      } else if (lower.includes('shopee') || lower.includes('ช้อปปี้') || lower.includes('coins') || lower.includes('คืนเงิน/คืนสินค้า')) {
         document.getElementById('f-platform').value = 'Shopee';
       }
 
-      const priceMatches = [...text.matchAll(/(?:฿|THB|รวม|ชำระ|ทั้งหมด)\s*[:.]?\s*([\d,]+\.?\d*)/gi)]
-        .map(m => parseFloat(m[1].replace(/,/g, '')))
-        .filter(n => !isNaN(n) && n > 0);
-      if (priceMatches.length > 0) {
-        document.getElementById('f-totalpaid').value = priceMatches[priceMatches.length - 1];
+      // 2. Extract Total Paid (รองรับ ฿ ที่ Tesseract อ่านเพี้ยนเป็น B เช่น B92)
+      let totalPaid = null;
+      const summaryMatch = text.match(/(?:สินค้ารวม\s*\d+\s*รายการ|ยอดชำระ|รวมทั้งสิ้น|คำสั่งซื้อทั้งหมด|ยอดรวมทั้งหมด|Total)\s*[:.]?\s*[฿B]?\s*([\d,]+\.?\d*)/i);
+      if (summaryMatch) {
+        totalPaid = parseFloat(summaryMatch[1].replace(/,/g, ''));
+      } else {
+        const bMatches = [...text.matchAll(/(?:฿|\bB)\s*([\d,]+\.?\d*)/g)]
+          .map(m => parseFloat(m[1].replace(/,/g, '')))
+          .filter(n => !isNaN(n) && n > 0);
+        if (bMatches.length > 0) {
+          totalPaid = bMatches[bMatches.length - 1];
+        }
+      }
+      if (totalPaid !== null && !isNaN(totalPaid)) {
+        document.getElementById('f-totalpaid').value = totalPaid;
       }
 
-      const qtyMatch = text.match(/(?:x|×|จำนวน)\s*(\d+)/i);
+      // 3. Extract Quantity
+      const qtyMatch = text.match(/(?:x|×|จำนวน)\s*(\d+)/i) || text.match(/สินค้ารวม\s*(\d+)\s*รายการ/i);
       if (qtyMatch && Number(qtyMatch[1]) > 0) {
         document.getElementById('f-qty').value = Number(qtyMatch[1]);
       }
 
-      const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 10);
-      if (lines.length > 0 && !document.getElementById('f-productname').value) {
-        document.getElementById('f-productname').value = lines[0];
+      // 4. Extract Product Name (กรองแถบเวลา 13:58 และปุ่มเมนู Shopee/Lazada ออก)
+      const ignorePattern = /(^\d{1,2}:\d{2}|สินค้ารวม|ให้คะแนน|คืนเงิน|คืนสินค้า|ซื้ออีกครั้ง|สำเร็จ|ที่ต้องได้รับ|ที่ต้องจัดส่ง|ที่ต้องชำระ|ตัวเลือกสินค้า|โค้ดส่วนลด|Coins|Shopee|Lazada|แชทเลย|ดูร้านค้า|^[฿B\d\s.,=+-]+$)/i;
+      const candidateLines = text
+        .split('\n')
+        .map(l => l.trim())
+        .filter(l => l.length >= 8 && !ignorePattern.test(l));
+
+      if (candidateLines.length > 0) {
+        const bestLine = candidateLines.reduce((a, b) => b.length > a.length ? b : a, candidateLines[0]);
+        document.getElementById('f-productname').value = bestLine;
       }
 
       calcUnitPrice();
