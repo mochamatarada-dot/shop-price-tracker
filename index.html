@@ -460,7 +460,7 @@
       }).join('');
     }
 
-    // === LOGIC: DRAFT CARDS MANAGEMENT (DIRECT DOM SYNC) ===
+    // === LOGIC: DRAFT CARDS MANAGEMENT ===
     function resetDrafts() {
       const defaultShop = document.getElementById('batch-shopname') ? document.getElementById('batch-shopname').value.trim() : '';
       draftItems = [createEmptyDraft({ ShopName: defaultShop })];
@@ -658,7 +658,6 @@
       }).join('');
     }
 
-    // อ่านค่าล่าสุดจาก DOM ตรงๆ ก่อนบันทึก ป้องกันกรณีพิมพ์แล้วค่าใน state คลาดเคลื่อน
     function readDraftFromDOM(index) {
       const it = draftItems[index];
       if (!it) return null;
@@ -808,7 +807,7 @@
           draftItems.push(...extractedItems);
         }
         renderDraftCards();
-        showBanner(`สแกนเสร็จแล้ว (${extractedItems.length} รายการ) กรอกหรือแก้ข้อมูลในรายการได้เลย`, 'success');
+        showBanner(`สแกนเสร็จแล้ว (${extractedItems.length} รายการ) ตรวจสอบข้อมูลและกดบันทึกได้เลย`, 'success');
       } catch (err) {
         if (!isOcrCancelled) {
           showBanner('สแกน OCR ไม่สำเร็จ: ' + (err && err.message ? err.message : 'ไม่ทราบสาเหตุ'), 'error');
@@ -846,14 +845,22 @@
       let nameBuffer = [];
       let detectedShop = defaultShop;
 
-      for (let i = 0; i < rawLines.length; i++) {
-        const line = rawLines[i];
-
-        const shopHeaderMatch = line.match(/^(?:Mall|ร้านแนะนำ|LazMall)\s*[|｜]\s*(.+)/i);
+      // พยายามดึงชื่อร้านค้าจากบรรทัดหัวร้านหรือคำที่บ่งบอกชื่อร้าน
+      for (let i = 0; i < Math.min(rawLines.length, 10); i++) {
+        const l = rawLines[i];
+        const shopHeaderMatch = l.match(/^(?:Mall|ร้านแนะนำ|LazMall|ร้านค้า)\s*[:|｜-]?\s*(.+)/i);
         if (shopHeaderMatch && shopHeaderMatch[1].trim().length >= 2) {
           detectedShop = shopHeaderMatch[1].trim();
-          continue;
+          break;
         }
+        if (!junkLinePattern.test(l) && /(?:shop|store|official|mall|ร้าน|by\s)/i.test(l) && l.length >= 3 && l.length <= 50) {
+          detectedShop = l.replace(/^(?:ร้าน|Shop)\s*[:：-]?\s*/i, '').trim();
+          break;
+        }
+      }
+
+      for (let i = 0; i < rawLines.length; i++) {
+        const line = rawLines[i];
 
         if (/สินค้ารวม\s*\d+\s*รายการ/i.test(line)) {
           if (items.length === 0 && nameBuffer.length > 0) {
@@ -869,15 +876,19 @@
           break;
         }
 
-        const priceRegex = /(?:[฿B]\s*([\d,]+\.?\d*)|(?:^|\s)([\d,]+\.\d{2})(?:\s|$))/;
+        // จับราคาทั้งแบบมี ฿/B/ทศนิยม และแบบตัวเลขราคาที่อยู่เดี่ยวๆ ในบรรทัด (เช่น 92, 137, ฿129, 129.00)
+        const priceRegex = /(?:[฿B]\s*([\d,]+\.?\d*)|(?:^|\s)([\d,]+\.\d{2})(?:\s|$)|^(?:฿|B)?\s*(\d{1,6})(?:\s|$))/;
         const pMatch = line.match(priceRegex);
         const qMatch = line.match(/(?:^|\s)[x×]\s*(\d+)(?:\s|$)/i);
         const isVariantLine = /^(?:ตัวเลือกสินค้า|ตัวเลือก|สี|ขนาด|Option|Variation)/i.test(line);
 
-        if (pMatch || qMatch) {
+        // ป้องกันไม่ให้จับเวลา (เช่น 19:25) หรือเปอร์เซ็นต์แบตเตอรี่เป็นราคา
+        const looksLikeTimeOrPercent = /^\d{1,2}:\d{2}$/.test(line) || /%$/.test(line);
+
+        if ((pMatch && !looksLikeTimeOrPercent) || qMatch) {
           let priceVal = '';
-          if (pMatch) {
-            const rawNum = (pMatch[1] || pMatch[2] || '').replace(/,/g, '');
+          if (pMatch && !looksLikeTimeOrPercent) {
+            const rawNum = (pMatch[1] || pMatch[2] || pMatch[3] || '').replace(/,/g, '');
             const parsed = parseFloat(rawNum);
             if (!isNaN(parsed) && parsed > 0) priceVal = parsed;
           }
@@ -886,8 +897,10 @@
           const inlineText = line
             .replace(/(?:[฿B]\s*[\d,]+\.?\d*|(?:^|\s)[\d,]+\.\d{2}(?:\s|$))/g, '')
             .replace(/(?:^|\s)[x×]\s*\d+(?:\s|$)/gi, '')
+            .replace(/(?:ให้คะแนน|คืนเงิน\/คืนสินค้า|ซื้ออีกครั้ง|สำเร็จ)/gi, '')
             .trim();
-          if (inlineText.length >= 3 && !junkLinePattern.test(inlineText) && !isVariantLine) {
+
+          if (inlineText.length >= 3 && !junkLinePattern.test(inlineText) && !isVariantLine && !/^\d+$/.test(inlineText)) {
             nameBuffer.push(inlineText);
           }
 
@@ -908,9 +921,10 @@
           continue;
         }
 
-        if (!junkLinePattern.test(line) && !isVariantLine && !/^[฿B\d\s.,=+-]+$/.test(line) && line.length >= 3) {
+        const cleanedLine = line.replace(/(?:ให้คะแนน|คืนเงิน\/คืนสินค้า|ซื้ออีกครั้ง|สำเร็จ)/gi, '').trim();
+        if (!junkLinePattern.test(cleanedLine) && !isVariantLine && !/^[฿B\d\s.,=+-]+$/.test(cleanedLine) && cleanedLine.length >= 3) {
           if (nameBuffer.length < 2) {
-            nameBuffer.push(line);
+            nameBuffer.push(cleanedLine);
           }
         }
       }
