@@ -1,3 +1,83 @@
-shop-price-tracker/          <-- ชื่อ Repository (ตั้งชื่อตามต้องการ)
-├── index.html               <-- ไฟล์หลักของ Web App (วางโค้ดที่ให้ไปก่อนหน้า)
-└── README.md                <-- (ไม่บังคับ) โน้ตสั้นๆ เช่น ลิงก์ Google Sheet ของโปรเจกต์นี้
+const SHEET_NAME = 'Shopping_History';
+
+function getOrCreateSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME);
+    sheet.appendRow([
+      'ID', 'Date', 'Platform', 'ShortName', 'ProductName',
+      'ShopName', 'Qty', 'Unit', 'TotalPaid', 'UnitPrice', 'Note'
+    ]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function doGet(e) {
+  try {
+    const sheet = getOrCreateSheet();
+    const rows = sheet.getDataRange().getValues();
+    if (rows.length <= 1) {
+      return jsonResponse({ status: 'success', data: [] });
+    }
+    const headers = rows[0];
+    const data = rows.slice(1).map(row => {
+      let obj = {};
+      headers.forEach((h, i) => obj[h] = row[i]);
+      return obj;
+    }).reverse(); // ล่าสุดขึ้นก่อน
+
+    return jsonResponse({ status: 'success', data: data });
+  } catch (err) {
+    return jsonResponse({ status: 'error', message: err.toString() });
+  }
+}
+
+function doPost(e) {
+  try {
+    const sheet = getOrCreateSheet();
+    const payload = JSON.parse(e.postData.contents);
+
+    if (payload.action === 'delete') {
+      const rows = sheet.getDataRange().getValues();
+      for (let i = 1; i < rows.length; i++) {
+        if (String(rows[i][0]) === String(payload.id)) {
+          sheet.deleteRow(i + 1);
+          return jsonResponse({ status: 'success', message: 'Deleted' });
+        }
+      }
+      return jsonResponse({ status: 'error', message: 'ID not found' });
+    }
+
+    // Default: add
+    const id = 'SP' + Date.now();
+    const qty = Number(payload.Qty) || 1;
+    const totalPaid = Number(payload.TotalPaid) || 0;
+    const unitPrice = qty > 0 ? Number((totalPaid / qty).toFixed(2)) : totalPaid;
+
+    sheet.appendRow([
+      id,
+      payload.Date || '',
+      payload.Platform || 'Shopee',
+      payload.ShortName || '',
+      payload.ProductName || '',
+      payload.ShopName || '',
+      qty,
+      payload.Unit || 'ชิ้น',
+      totalPaid,
+      unitPrice,
+      payload.Note || ''
+    ]);
+
+    return jsonResponse({ status: 'success', id: id });
+  } catch (err) {
+    return jsonResponse({ status: 'error', message: err.toString() });
+  }
+}
+
+function jsonResponse(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
