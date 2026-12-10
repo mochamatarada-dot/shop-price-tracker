@@ -129,23 +129,27 @@
           <span class="text-[11px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full">ฟรี · ไทย+อังกฤษ</span>
         </div>
 
-        <label class="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-blue-300 rounded-xl cursor-pointer bg-blue-50/50 hover:bg-blue-50 transition">
+        <label id="ocr-dropzone" class="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-blue-300 rounded-xl cursor-pointer bg-blue-50/50 hover:bg-blue-50 transition">
           <div class="text-center px-3">
             <p class="text-sm font-medium text-blue-700">แตะเพื่อเลือกรูป (เลือก 1 หรือหลายรูปพร้อมกันได้)</p>
-            <p class="text-xs text-gray-500 mt-1">รองรับทั้งรูปสกรีนช็อตยาวหลายสินค้า และอัปโหลดหลายรูปในรอบเดียว</p>
+            <p class="text-xs text-gray-500 mt-1">ระบบจะย่อภาพให้อัตโนมัติเพื่อให้สแกนไวและไม่ค้าง</p>
           </div>
           <input id="ocr-file-input" type="file" accept="image/*" multiple class="hidden" onchange="runBatchOCR(event)" />
         </label>
 
         <!-- Progress -->
-        <div id="ocr-progress-box" class="hidden space-y-2">
-          <div class="flex justify-between text-xs text-gray-600">
-            <span id="ocr-status-text">กำลังเตรียมชุดภาษา tha+eng...</span>
-            <span id="ocr-percent-text">0%</span>
+        <div id="ocr-progress-box" class="hidden bg-blue-50 border border-blue-200 p-3 rounded-xl space-y-2">
+          <div class="flex items-center justify-between text-xs text-blue-800 font-medium">
+            <span id="ocr-status-text">กำลังเตรียมภาพ...</span>
+            <div class="flex items-center gap-2">
+              <span id="ocr-percent-text">0%</span>
+              <button type="button" onclick="cancelOCR()" class="text-[11px] text-rose-600 underline">ยกเลิก</button>
+            </div>
           </div>
-          <div class="w-full bg-gray-200 rounded-full h-2">
+          <div class="w-full bg-blue-200 rounded-full h-2">
             <div id="ocr-progress-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-200" style="width: 0%"></div>
           </div>
+          <p class="text-[11px] text-blue-600">* หากเปิดครั้งแรก ระบบจะโหลดไฟล์ภาษาไทย (~15MB) ครั้งถัดไปจะเร็วขึ้นทันที</p>
         </div>
 
         <!-- Raw OCR Text Result -->
@@ -215,12 +219,15 @@
     // === CONFIG ===
     const CONFIG = {
       SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbw7pki7Zsuudo_VUAzIeNVfRpKgVaGSLRxB8y9wHa4jIW8lcSn3LZw-GxI6IVp9yDxd3Q/exec',
-      STORAGE_KEY_URL: 'shop_tracker_script_url'
+      STORAGE_KEY_URL: 'shop_tracker_script_url',
+      OCR_MAX_WIDTH: 1200
     };
 
     // === STATE ===
     let allItems = [];
     let draftItems = [];
+    let activeOcrWorker = null;
+    let isOcrCancelled = false;
 
     // === INIT ===
     window.addEventListener('DOMContentLoaded', () => {
@@ -358,7 +365,6 @@
       document.getElementById('stat-latest-price').textContent = `฿${formatNum(latestItem.UnitPrice)} / ${latestItem.Unit || 'ชิ้น'}`;
       document.getElementById('stat-latest-meta').textContent = `${latestItem.Platform}${latestItem.ShopName ? ' · ' + latestItem.ShopName : ''} · ${formatDate(latestItem.Date)}`;
 
-      // แสดงสรุปร้านค้าทั้งหมดในกลุ่มสินค้าที่ค้นหา
       const shopSummary = {};
       filtered.forEach(it => {
         const sName = (it.ShopName || '').trim() || `(ไม่ระบุร้าน · ${it.Platform})`;
@@ -620,11 +626,64 @@
       }).join('');
     }
 
-    // === LOGIC: BATCH TESSERACT.JS v5 OCR (tha+eng) ===
+    // === LOGIC: IMAGE PREPROCESS & FAST TESSERACT.JS v5 OCR ===
+    function preprocessImageForOCR(file) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const objectUrl = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(objectUrl);
+          let w = img.width;
+          let h = img.height;
+          if (w > CONFIG.OCR_MAX_WIDTH) {
+            h = Math.round((h * CONFIG.OCR_MAX_WIDTH) / w);
+            w = CONFIG.OCR_MAX_WIDTH;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+
+          // แปลงเป็น Grayscale + เพิ่ม Contrast เล็กน้อยให้ตัวอักษรคมและอ่านไวขึ้น
+          try {
+            const imgData = ctx.getImageData(0, 0, w, h);
+            const d = imgData.data;
+            for (let i = 0; i < d.length; i += 4) {
+              const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+              const contrasted = gray > 180 ? 255 : gray < 90 ? 0 : gray;
+              d[i] = d[i + 1] = d[i + 2] = contrasted;
+            }
+            ctx.putImageData(imgData, 0, 0);
+          } catch (_) {}
+
+          canvas.toBlob((blob) => resolve(blob || file), 'image/jpeg', 0.85);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+        };
+        img.src = objectUrl;
+      });
+    }
+
+    async function cancelOCR() {
+      isOcrCancelled = true;
+      if (activeOcrWorker) {
+        try { await activeOcrWorker.terminate(); } catch (_) {}
+        activeOcrWorker = null;
+      }
+      document.getElementById('ocr-progress-box').classList.add('hidden');
+      showBanner('ยกเลิกการสแกน OCR แล้ว', 'warn');
+    }
+
     async function runBatchOCR(event) {
       const files = Array.from(event.target.files || []);
       if (files.length === 0) return;
 
+      isOcrCancelled = false;
       const progressBox = document.getElementById('ocr-progress-box');
       const statusText = document.getElementById('ocr-status-text');
       const percentText = document.getElementById('ocr-percent-text');
@@ -634,31 +693,50 @@
 
       progressBox.classList.remove('hidden');
       rawBox.classList.add('hidden');
+      percentText.textContent = '5%';
+      progressBar.style.width = '5%';
+      statusText.textContent = 'กำลังโหลดตัวอ่านภาษาไทย+อังกฤษ...';
 
       let allRawTexts = [];
       let extractedItems = [];
       const defaultShop = document.getElementById('batch-shopname').value.trim();
 
       try {
-        const worker = await Tesseract.createWorker('tha+eng', 1, {
+        activeOcrWorker = await Tesseract.createWorker('tha+eng', 1, {
+          workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js',
+          corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5/tesseract-core.wasm.js',
+          langPath: 'https://tessdata.projectnaptha.com/4.0.0',
           logger: m => {
-            if (typeof m.progress === 'number') {
-              const pct = Math.round(m.progress * 100);
-              percentText.textContent = pct + '%';
-              progressBar.style.width = pct + '%';
+            if (isOcrCancelled) return;
+            if (m.status === 'loading language traineddata') {
+              const p = Math.round((m.progress || 0) * 100);
+              statusText.textContent = `กำลังดาวน์โหลดชุดภาษาไทย (${p}%)...`;
+              percentText.textContent = p + '%';
+              progressBar.style.width = p + '%';
+            } else if (m.status === 'recognizing text') {
+              const p = Math.round((m.progress || 0) * 100);
+              percentText.textContent = p + '%';
+              progressBar.style.width = p + '%';
             }
           }
         });
 
         for (let i = 0; i < files.length; i++) {
-          statusText.textContent = `กำลังอ่านรูปที่ ${i + 1} จาก ${files.length}...`;
-          const { data: { text } } = await worker.recognize(files[i]);
+          if (isOcrCancelled) return;
+          statusText.textContent = `กำลังย่อและสแกนรูปที่ ${i + 1} จาก ${files.length}...`;
+          const optimizedBlob = await preprocessImageForOCR(files[i]);
+          if (isOcrCancelled) return;
+
+          const { data: { text } } = await activeOcrWorker.recognize(optimizedBlob);
+          if (isOcrCancelled) return;
+
           allRawTexts.push(`--- รูปที่ ${i + 1} ---\n${text.trim()}`);
           const itemsFromImage = parseMultiItemsFromOCR(text, defaultShop);
           extractedItems.push(...itemsFromImage);
         }
 
-        await worker.terminate();
+        await activeOcrWorker.terminate();
+        activeOcrWorker = null;
 
         rawTextEl.value = allRawTexts.join('\n\n');
         rawBox.classList.remove('hidden');
@@ -676,8 +754,14 @@
           showBanner('สแกนข้อความสำเร็จ แต่ไม่พบรายการอัตโนมัติ กรุณากรอกข้อมูลด้านล่าง', 'warn');
         }
       } catch (err) {
-        showBanner('เกิดข้อผิดพลาดในการสแกนภาพ: ' + err.message, 'error');
+        if (!isOcrCancelled) {
+          showBanner('เกิดข้อผิดพลาดในการสแกนภาพ: ' + err.message, 'error');
+        }
       } finally {
+        if (activeOcrWorker) {
+          try { await activeOcrWorker.terminate(); } catch (_) {}
+          activeOcrWorker = null;
+        }
         progressBox.classList.add('hidden');
         event.target.value = '';
       }
@@ -698,3 +782,9 @@
       let grandTotal = null;
       let grandQty = null;
       const summaryMatch = text.match(/(?:สินค้ารวม\s*(\d+)\s*รายการ|ยอดชำระ|รวมทั้งสิ้น|คำสั่งซื้อทั้งหมด|Total)\s*[:.]?\s*[฿B8]?\s*([\d,]+\.?\d*)/i);
+      if (summaryMatch) {
+        if (summaryMatch[1]) grandQty = Number(summaryMatch[1]);
+        if (summaryMatch[2]) grandTotal = parseFloat(summaryMatch[2].replace(/,/g, ''));
+      }
+
+      let items = [];
