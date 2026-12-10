@@ -88,6 +88,7 @@
               <label class="block text-[11px] font-medium text-gray-500 mb-1">เรียงลำดับตาม</label>
               <select id="sort-select" onchange="renderList()"
                 class="w-full px-2.5 py-2 border border-gray-200 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="item_asc" selected>เรียงตามรายการสินค้า (ก-ฮ)</option>
                 <option value="price_asc">ราคาต่อหน่วย ถูกสุดก่อน</option>
                 <option value="date_desc">วันที่ซื้อ ล่าสุดก่อน</option>
               </select>
@@ -431,6 +432,10 @@
       return Object.values(shopMap).sort((a, b) => a.bestPrice - b.bestPrice);
     }
 
+    function getItemSortKey(item) {
+      return `${(item.ShortName || item.ProductName || '').trim()} ${(item.ProductName || '').trim()}`.trim();
+    }
+
     function renderList() {
       const query = document.getElementById('search-input').value.trim().toLowerCase();
       const sortMode = document.getElementById('sort-select').value;
@@ -504,8 +509,10 @@
 
       if (sortMode === 'price_asc') {
         filtered.sort((a, b) => Number(a.UnitPrice) - Number(b.UnitPrice));
-      } else {
+      } else if (sortMode === 'date_desc') {
         filtered.sort((a, b) => new Date(b.Date) - new Date(a.Date));
+      } else {
+        filtered.sort((a, b) => getItemSortKey(a).localeCompare(getItemSortKey(b), 'th'));
       }
 
       container.innerHTML = filtered.map(item => {
