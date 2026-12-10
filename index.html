@@ -96,7 +96,7 @@
         </div>
 
         <!-- Summary Stats -->
-        <div id="summary-box" class="hidden grid grid-cols-2 gap-2.5">
+        <div id="summary-box" class="hidden grid-cols-2 gap-2.5">
           <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl">
             <p class="text-[11px] text-emerald-700 font-medium">🏆 ถูกสุดที่เคยซื้อ</p>
             <p id="stat-best-price" class="text-lg font-bold text-emerald-800 mt-0.5">-</p>
@@ -301,7 +301,7 @@
         type === 'success' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
       );
       el.classList.remove('hidden');
-      if (type === 'success') setTimeout(() => el.classList.add('hidden'), 4000);
+      if (type === 'success') setTimeout(() => el.classList.add('hidden'), 4500);
     }
 
     // === LOGIC: DATA FETCH & RENDER (TAB 1) ===
@@ -592,7 +592,7 @@
                 class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
               <div id="draft-shop-hints-${idx}" class="${relatedShops.length > 0 ? 'flex flex-wrap items-center gap-1 mt-1' : 'hidden flex-wrap items-center gap-1 mt-1'}">
                 ${relatedShops.length > 0 ? `<span class="text-[10px] text-gray-500">ร้านที่เคยซื้อ: </span>` + relatedShops.map(s => `
-                  <button type="button" onclick="selectSuggestedShop(${idx}, '${escapeHtml(s.shop)}')"
+                  <button type="button" onclick="selectSuggestedShop(${index}, '${escapeHtml(s.shop)}')"
                     class="text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">
                     🏪 ${escapeHtml(s.shop)} (฿${formatNum(s.bestPrice)})
                   </button>
@@ -692,11 +692,9 @@
       const raw = document.getElementById('ocr-raw-text').value || '';
       const defaultShop = document.getElementById('batch-shopname').value.trim();
       const extracted = parseMultiItemsFromOCR(raw, defaultShop);
-      if (extracted.length > 0) {
-        draftItems = extracted;
-        renderDraftCards();
-        showBanner(`แยกเป็น ${extracted.length} รายการใหม่แล้ว`, 'success');
-      }
+      draftItems = extracted.length > 0 ? extracted : [createEmptyDraft({ ShopName: defaultShop, Note: raw.slice(0, 120) })];
+      renderDraftCards();
+      showBanner(`อัปเดตรายการเป็น ${draftItems.length} การ์ดแล้ว`, 'success');
     }
 
     async function runBatchOCR(files) {
@@ -746,8 +744,9 @@
           const { data: { text } } = await activeOcrWorker.recognize(optimizedBlob);
           if (isOcrCancelled) return;
 
-          allRawTexts.push(`--- รูปที่ ${i + 1} ---\n${text.trim()}`);
-          const itemsFromImage = parseMultiItemsFromOCR(text, defaultShop);
+          const cleanText = (text || '').trim();
+          allRawTexts.push(`--- รูปที่ ${i + 1} ---\n${cleanText}`);
+          const itemsFromImage = parseMultiItemsFromOCR(cleanText, defaultShop);
           extractedItems.push(...itemsFromImage);
         }
 
@@ -757,21 +756,26 @@
         rawTextEl.value = allRawTexts.join('\n\n');
         rawBox.classList.remove('hidden');
 
-        if (extractedItems.length > 0) {
-          const isFirstEmpty = draftItems.length === 1 && !draftItems[0].ProductName && !draftItems[0].TotalPaid;
-          if (isFirstEmpty) {
-            draftItems = extractedItems;
-          } else {
-            draftItems.push(...extractedItems);
-          }
-          renderDraftCards();
-          showBanner(`สแกนพบ ${extractedItems.length} รายการ! กรุณาตรวจสอบและใส่ "ชื่อเรียกสั้น" ก่อนกดบันทึก`, 'success');
-        } else {
-          showBanner('สแกนข้อความสำเร็จ แต่ไม่พบรายการอัตโนมัติ กรุณากรอกข้อมูลด้านล่าง', 'warn');
+        // รับประกันว่าต้องสร้างการ์ดอย่างน้อย 1 รายการเสมอ เพื่อไม่ให้หน้าว่าง/ไม่ลงข้อมูล
+        if (extractedItems.length === 0) {
+          const fallbackName = allRawTexts.join(' ').replace(/\s+/g, ' ').slice(0, 80);
+          extractedItems.push(createEmptyDraft({
+            ShopName: defaultShop,
+            ProductName: fallbackName
+          }));
         }
+
+        const isFirstEmpty = draftItems.length === 1 && !draftItems[0].ProductName && !draftItems[0].ShortName && !draftItems[0].TotalPaid;
+        if (isFirstEmpty) {
+          draftItems = extractedItems;
+        } else {
+          draftItems.push(...extractedItems);
+        }
+        renderDraftCards();
+        showBanner(`สแกนเสร็จแล้ว (${extractedItems.length} รายการ) ตรวจสอบยอดจ่าย/ชื่อเรียกสั้น แล้วกดบันทึกได้เลย`, 'success');
       } catch (err) {
         if (!isOcrCancelled) {
-          showBanner('สแกน OCR ไม่สำเร็จบนเบราว์เซอร์นี้ (ลองเปิดใน Chrome/Safari): ' + (err && err.message ? err.message : 'ไม่ทราบสาเหตุ'), 'error');
+          showBanner('สแกน OCR ไม่สำเร็จ: ' + (err && err.message ? err.message : 'ไม่ทราบสาเหตุ') + ' (สามารถกรอกลงการ์ดด้านล่างได้ทันที)', 'error');
         }
       } finally {
         if (activeOcrWorker) {
@@ -783,7 +787,7 @@
     }
 
     function parseMultiItemsFromOCR(text, defaultShop = '') {
-      const lower = text.toLowerCase();
+      const lower = (text || '').toLowerCase();
       let platform = 'Shopee';
       if (lower.includes('lazada') || lower.includes('ลาซาด้า')) {
         platform = 'Lazada';
@@ -791,12 +795,12 @@
         platform = 'Shopee';
       }
 
-      const rawLines = text.split('\n').map(l => l.trim()).filter(Boolean);
+      const rawLines = (text || '').split('\n').map(l => l.trim()).filter(Boolean);
       const junkLinePattern = /(^\d{1,2}:\d{2}|ให้คะแนน|คืนเงิน|คืนสินค้า|ซื้ออีกครั้ง|สำเร็จ|ที่ต้องได้รับ|ที่ต้องจัดส่ง|ที่ต้องชำระ|โค้ดส่วนลด|Coins|Shopee|Lazada|แชทเลย|ดูร้านค้า|รายละเอียดคำสั่งซื้อ|ช่องทางการชำระเงิน|หมายเลขคำสั่งซื้อ|เวลาที่สั่งซื้อ|เวลาที่ชำระเงิน|ยอดรวมสินค้า|ค่าจัดส่ง|ส่วนลดค่าจัดส่ง|รวมทั้งสิ้น|ยอดชำระ|คำสั่งซื้อทั้งหมด)/i;
 
       let grandTotal = null;
       let grandQty = null;
-      const summaryMatch = text.match(/(?:สินค้ารวม\s*(\d+)\s*รายการ|ยอดชำระ|รวมทั้งสิ้น|คำสั่งซื้อทั้งหมด|Total)\s*[:.]?\s*[฿B8]?\s*([\d,]+\.?\d*)/i);
+      const summaryMatch = (text || '').match(/(?:สินค้ารวม\s*(\d+)\s*รายการ|ยอดชำระ|รวมทั้งสิ้น|คำสั่งซื้อทั้งหมด|Total)\s*[:.]?\s*[฿B8]?\s*([\d,]+\.?\d*)/i);
       if (summaryMatch) {
         if (summaryMatch[1]) grandQty = Number(summaryMatch[1]);
         if (summaryMatch[2]) grandTotal = parseFloat(summaryMatch[2].replace(/,/g, ''));
@@ -847,7 +851,7 @@
             .replace(/(?:[฿B]\s*[\d,]+\.?\d*|(?:^|\s)[\d,]+\.\d{2}(?:\s|$))/g, '')
             .replace(/(?:^|\s)[x×]\s*\d+(?:\s|$)/gi, '')
             .trim();
-          if (inlineText.length >= 5 && !junkLinePattern.test(inlineText) && !isVariantLine) {
+          if (inlineText.length >= 3 && !junkLinePattern.test(inlineText) && !isVariantLine) {
             nameBuffer.push(inlineText);
           }
 
@@ -868,7 +872,7 @@
           continue;
         }
 
-        if (!junkLinePattern.test(line) && !isVariantLine && !/^[฿B\d\s.,=+-]+$/.test(line) && line.length >= 4) {
+        if (!junkLinePattern.test(line) && !isVariantLine && !/^[฿B\d\s.,=+-]+$/.test(line) && line.length >= 3) {
           if (nameBuffer.length < 2) {
             nameBuffer.push(line);
           }
@@ -909,8 +913,8 @@
           showBanner(`กรุณากรอกชื่อสินค้าในรายการที่ #${i + 1}`, 'warn');
           return;
         }
-        if (!it.TotalPaid || Number(it.TotalPaid) <= 0) {
-          showBanner(`กรุณากรอกยอดจ่ายสุทธิในรายการที่ #${i + 1}`, 'warn');
+        if (it.TotalPaid === '' || it.TotalPaid === null || isNaN(Number(it.TotalPaid)) || Number(it.TotalPaid) < 0) {
+          showBanner(`กรุณากรอกยอดจ่าย (฿) ในรายการที่ #${i + 1}`, 'warn');
           return;
         }
       }
@@ -919,6 +923,7 @@
       btn.disabled = true;
 
       let successCount = 0;
+      let lastError = '';
       try {
         for (let i = 0; i < draftItems.length; i++) {
           btn.textContent = `⏳ กำลังบันทึก (${i + 1}/${draftItems.length})...`;
@@ -944,6 +949,8 @@
           const json = await res.json();
           if (json.status === 'success') {
             successCount++;
+          } else {
+            lastError = json.message || 'Apps Script แจ้งข้อผิดพลาด';
           }
         }
 
@@ -954,9 +961,11 @@
           resetDrafts();
           await loadData();
           switchTab('check');
+        } else {
+          showBanner('บันทึกลง Google Sheets ไม่สำเร็จ: ' + (lastError || 'ตรวจสอบสิทธิ์ Web App เป็น Anyone'), 'error');
         }
       } catch (err) {
-        showBanner('เกิดข้อผิดพลาดระหว่างบันทึก: ' + err.message, 'error');
+        showBanner('ส่งข้อมูลไป Google Sheets ไม่สำเร็จ: ' + err.message, 'error');
       } finally {
         btn.disabled = false;
         btn.textContent = '💾 บันทึกทั้งหมดลง Google Sheets';
