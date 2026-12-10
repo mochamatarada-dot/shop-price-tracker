@@ -12,8 +12,15 @@
     /* === STYLES === */
     body {
       font-family: 'Prompt', sans-serif;
-      background-color: #f3f4f6;
+      background-color: #e5e7eb;
       -webkit-tap-highlight-color: transparent;
+    }
+    .mobile-shell {
+      max-width: 430px;
+      min-height: 100dvh;
+      margin: 0 auto;
+      background-color: #f3f4f6;
+      box-shadow: 0 0 30px rgba(0, 0, 0, 0.08);
     }
     .badge-shopee { background-color: #ee4d2d; color: #ffffff; }
     .badge-lazada { background-color: #0f146d; color: #ffffff; }
@@ -22,195 +29,199 @@
     .tab-inactive { color: #6b7280; }
   </style>
 </head>
-<body class="pb-20">
+<body>
+  <div class="mobile-shell pb-24">
 
-  <!-- === HEADER === -->
-  <header class="bg-white shadow-sm sticky top-0 z-20">
-    <div class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between">
-      <div>
-        <h1 class="text-lg font-bold text-gray-800">🛒 ShopPrice Tracker</h1>
-        <p class="text-xs text-gray-500">เช็คราคาต่อหน่วย Shopee & Lazada</p>
-      </div>
-      <div class="flex items-center gap-2">
-        <button onclick="loadData()" class="p-2 text-gray-600 hover:text-blue-600 rounded-lg bg-gray-100 text-xs font-medium" title="รีเฟรชข้อมูล">
-          🔄 รีเฟรช
-        </button>
-        <button onclick="openSettings()" class="p-2 text-gray-600 hover:text-blue-600 rounded-lg bg-gray-100 text-xs font-medium" title="ตั้งค่า URL">
-          ⚙️
-        </button>
-      </div>
-    </div>
-
-    <!-- Navigation Tabs -->
-    <div class="max-w-xl mx-auto flex border-t border-gray-100 bg-white">
-      <button id="tab-btn-check" onclick="switchTab('check')" class="flex-1 py-3 text-sm text-center tab-active">
-        🔍 เช็คราคาสินค้า
-      </button>
-      <button id="tab-btn-add" onclick="switchTab('add')" class="flex-1 py-3 text-sm text-center tab-inactive">
-        📸 สแกน OCR / บันทึก
-      </button>
-    </div>
-  </header>
-
-  <main class="max-w-xl mx-auto px-4 pt-4">
-
-    <!-- Status Banner -->
-    <div id="status-banner" class="hidden mb-3 px-4 py-2.5 rounded-xl text-sm font-medium"></div>
-
-    <!-- ========================================== -->
-    <!-- TAB 1: PRICE CHECKER                       -->
-    <!-- ========================================== -->
-    <section id="tab-check" class="space-y-4">
-      <div class="bg-white p-4 rounded-2xl shadow-sm space-y-3">
+    <!-- === HEADER === -->
+    <header class="bg-white shadow-sm sticky top-0 z-20">
+      <div class="px-4 py-3 flex items-center justify-between">
         <div>
-          <label class="block text-xs font-medium text-gray-500 mb-1">ค้นหาสินค้าที่เคยซื้อ</label>
-          <input id="search-input" type="text" oninput="renderList()"
-            placeholder="พิมพ์ชื่อสินค้าหรือชื่อร้าน เช่น ทิชชู่เปียก, อาหารแมว..."
-            class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <h1 class="text-base font-bold text-gray-800">🛒 ShopPrice Tracker</h1>
+          <p class="text-[11px] text-gray-500">เช็คราคาต่อหน่วย Shopee & Lazada</p>
         </div>
-
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">เทียบราคาต่อหน่วยตอนนี้ (฿)</label>
-            <input id="compare-price" type="number" step="0.01" oninput="renderList()"
-              placeholder="เช่น 29.50"
-              class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">เรียงลำดับตาม</label>
-            <select id="sort-select" onchange="renderList()"
-              class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
-              <option value="price_asc">ราคาต่อหน่วย ถูกสุดก่อน</option>
-              <option value="date_desc">วันที่ซื้อ ล่าสุดก่อน</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      <!-- Summary Stats -->
-      <div id="summary-box" class="hidden grid grid-cols-2 gap-3">
-        <div class="bg-emerald-50 border border-emerald-200 p-3.5 rounded-2xl">
-          <p class="text-xs text-emerald-700 font-medium">🏆 ถูกสุดที่เคยซื้อ (ต่อหน่วย)</p>
-          <p id="stat-best-price" class="text-xl font-bold text-emerald-800 mt-0.5">-</p>
-          <p id="stat-best-meta" class="text-[11px] text-emerald-600 mt-0.5 truncate">-</p>
-        </div>
-        <div class="bg-blue-50 border border-blue-200 p-3.5 rounded-2xl">
-          <p class="text-xs text-blue-700 font-medium">🕒 ซื้อล่าสุด (ต่อหน่วย)</p>
-          <p id="stat-latest-price" class="text-xl font-bold text-blue-800 mt-0.5">-</p>
-          <p id="stat-latest-meta" class="text-[11px] text-blue-600 mt-0.5 truncate">-</p>
-        </div>
-      </div>
-
-      <!-- Compare Verdict Banner -->
-      <div id="compare-verdict" class="hidden p-3.5 rounded-2xl text-sm font-medium text-center"></div>
-
-      <!-- Shops Comparison Bar for Current Search -->
-      <div id="shops-compare-box" class="hidden bg-white p-3.5 rounded-2xl shadow-sm border border-gray-100 space-y-2">
-        <p class="text-xs font-semibold text-gray-700">🏪 เปรียบเทียบราคาต่ำสุดแยกตามร้านค้า</p>
-        <div id="shops-compare-list" class="flex flex-wrap gap-1.5"></div>
-      </div>
-
-      <!-- Item List -->
-      <div id="loading-indicator" class="hidden text-center py-8 text-gray-400 text-sm">
-        กำลังโหลดข้อมูลจาก Google Sheets...
-      </div>
-      <div id="items-container" class="space-y-2.5"></div>
-    </section>
-
-    <!-- ========================================== -->
-    <!-- TAB 2: MULTI-OCR & BATCH ADD FORM          -->
-    <!-- ========================================== -->
-    <section id="tab-add" class="hidden space-y-4">
-
-      <!-- OCR Upload Card -->
-      <div class="bg-white p-4 rounded-2xl shadow-sm space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-semibold text-gray-800">📸 สแกนออเดอร์ (เลือกได้หลายรูปพร้อมกัน)</h2>
-          <span class="text-[11px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full">ฟรี · ไทย+อังกฤษ</span>
-        </div>
-
-        <label id="ocr-dropzone" class="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-blue-300 rounded-xl cursor-pointer bg-blue-50/50 hover:bg-blue-50 transition">
-          <div class="text-center px-3">
-            <p class="text-sm font-medium text-blue-700">แตะเพื่อเลือกรูป (เลือก 1 หรือหลายรูปพร้อมกันได้)</p>
-            <p class="text-xs text-gray-500 mt-1">ระบบจะย่อภาพให้อัตโนมัติเพื่อให้สแกนไวและไม่ค้าง</p>
-          </div>
-          <input id="ocr-file-input" type="file" accept="image/*" multiple class="hidden" onchange="runBatchOCR(event)" />
-        </label>
-
-        <!-- Progress -->
-        <div id="ocr-progress-box" class="hidden bg-blue-50 border border-blue-200 p-3 rounded-xl space-y-2">
-          <div class="flex items-center justify-between text-xs text-blue-800 font-medium">
-            <span id="ocr-status-text">กำลังเตรียมภาพ...</span>
-            <div class="flex items-center gap-2">
-              <span id="ocr-percent-text">0%</span>
-              <button type="button" onclick="cancelOCR()" class="text-[11px] text-rose-600 underline">ยกเลิก</button>
-            </div>
-          </div>
-          <div class="w-full bg-blue-200 rounded-full h-2">
-            <div id="ocr-progress-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-200" style="width: 0%"></div>
-          </div>
-          <p class="text-[11px] text-blue-600">* หากเปิดครั้งแรก ระบบจะโหลดไฟล์ภาษาไทย (~15MB) ครั้งถัดไปจะเร็วขึ้นทันที</p>
-        </div>
-
-        <!-- Raw OCR Text Result -->
-        <div id="ocr-raw-box" class="hidden space-y-1.5">
-          <div class="flex items-center justify-between">
-            <label class="text-xs font-medium text-gray-500">ข้อความดิบทั้งหมดที่อ่านได้ (เผื่อคัดลอก)</label>
-            <button type="button" onclick="document.getElementById('ocr-raw-box').classList.add('hidden')" class="text-xs text-gray-400">ซ่อน</button>
-          </div>
-          <textarea id="ocr-raw-text" rows="5" readonly
-            class="w-full p-2.5 text-xs bg-gray-50 border border-gray-200 rounded-xl text-gray-700 font-mono"></textarea>
-        </div>
-      </div>
-
-      <!-- Common Header Fields for Batch -->
-      <div class="bg-white p-4 rounded-2xl shadow-sm space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-semibold text-gray-800">📝 รายการสินค้าที่จะบันทึก (<span id="draft-count">1</span> รายการ)</h2>
-          <button type="button" onclick="addDraftCard()" class="text-xs font-semibold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg hover:bg-blue-100">
-            + เพิ่มรายการเอง
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="loadData()" class="px-2.5 py-1.5 text-gray-700 hover:text-blue-600 rounded-lg bg-gray-100 text-xs font-medium" title="รีเฟรชข้อมูล">
+            🔄 รีเฟรช
+          </button>
+          <button type="button" onclick="openSettings()" class="px-2.5 py-1.5 text-gray-700 hover:text-blue-600 rounded-lg bg-gray-100 text-xs font-medium" title="ตั้งค่า URL">
+            ⚙️
           </button>
         </div>
+      </div>
 
-        <div class="grid grid-cols-2 gap-3 pb-2 border-b border-gray-100">
+      <!-- Navigation Tabs -->
+      <div class="flex border-t border-gray-100 bg-white">
+        <button id="tab-btn-check" type="button" onclick="switchTab('check')" class="flex-1 py-2.5 text-xs sm:text-sm text-center tab-active">
+          🔍 เช็คราคาสินค้า
+        </button>
+        <button id="tab-btn-add" type="button" onclick="switchTab('add')" class="flex-1 py-2.5 text-xs sm:text-sm text-center tab-inactive">
+          📸 สแกน OCR / บันทึก
+        </button>
+      </div>
+    </header>
+
+    <main class="px-3.5 pt-3.5">
+
+      <!-- Status Banner -->
+      <div id="status-banner" class="hidden mb-3 px-3.5 py-2.5 rounded-xl text-xs font-medium"></div>
+
+      <!-- ========================================== -->
+      <!-- TAB 1: PRICE CHECKER                       -->
+      <!-- ========================================== -->
+      <section id="tab-check" class="space-y-3">
+        <div class="bg-white p-3.5 rounded-2xl shadow-sm space-y-2.5">
           <div>
-            <label class="block text-xs font-medium text-gray-600 mb-1">วันที่ซื้อ (ใช้ร่วมกัน) *</label>
-            <input id="batch-date" type="date" required
-              class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" />
+            <label class="block text-xs font-medium text-gray-500 mb-1">ค้นหาสินค้าที่เคยซื้อ</label>
+            <input id="search-input" type="text" oninput="renderList()"
+              placeholder="พิมพ์ชื่อสินค้าหรือชื่อร้าน เช่น ทิชชู่เปียก..."
+              class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-600 mb-1">ร้านค้าหลัก (กรอกเพื่อใช้ทุกใบ)</label>
-            <input id="batch-shopname" type="text" list="shopname-list"
-              oninput="applyDefaultShopToEmptyCards(this.value)"
-              placeholder="เว้นว่างได้ถ้าคนละร้าน"
-              class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" />
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-medium text-gray-500 mb-1">เทียบราคาต่อหน่วย (฿)</label>
+              <input id="compare-price" type="number" step="0.01" oninput="renderList()"
+                placeholder="เช่น 29.50"
+                class="w-full px-2.5 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-gray-500 mb-1">เรียงลำดับตาม</label>
+              <select id="sort-select" onchange="renderList()"
+                class="w-full px-2.5 py-2 border border-gray-200 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="price_asc">ราคาต่อหน่วย ถูกสุดก่อน</option>
+                <option value="date_desc">วันที่ซื้อ ล่าสุดก่อน</option>
+              </select>
+            </div>
           </div>
         </div>
 
-        <!-- Dynamic Item Cards Container -->
-        <div id="draft-items-container" class="space-y-4"></div>
+        <!-- Summary Stats -->
+        <div id="summary-box" class="hidden grid grid-cols-2 gap-2.5">
+          <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl">
+            <p class="text-[11px] text-emerald-700 font-medium">🏆 ถูกสุดที่เคยซื้อ</p>
+            <p id="stat-best-price" class="text-lg font-bold text-emerald-800 mt-0.5">-</p>
+            <p id="stat-best-meta" class="text-[10px] text-emerald-600 mt-0.5 truncate">-</p>
+          </div>
+          <div class="bg-blue-50 border border-blue-200 p-3 rounded-2xl">
+            <p class="text-[11px] text-blue-700 font-medium">🕒 ซื้อล่าสุด</p>
+            <p id="stat-latest-price" class="text-lg font-bold text-blue-800 mt-0.5">-</p>
+            <p id="stat-latest-meta" class="text-[10px] text-blue-600 mt-0.5 truncate">-</p>
+          </div>
+        </div>
 
-        <datalist id="shortname-list"></datalist>
-        <datalist id="shopname-list"></datalist>
+        <!-- Compare Verdict Banner -->
+        <div id="compare-verdict" class="hidden p-3 rounded-2xl text-xs font-semibold text-center"></div>
 
-        <button id="submit-batch-btn" type="button" onclick="submitBatch()"
-          class="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm shadow-sm transition">
-          💾 บันทึกทั้งหมดลง Google Sheets
-        </button>
-      </div>
-    </section>
-  </main>
+        <!-- Shops Comparison Bar for Current Search -->
+        <div id="shops-compare-box" class="hidden bg-white p-3 rounded-2xl shadow-sm border border-gray-100 space-y-1.5">
+          <p class="text-xs font-semibold text-gray-700">🏪 เปรียบเทียบราคาต่ำสุดแยกตามร้านค้า</p>
+          <div id="shops-compare-list" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- Item List -->
+        <div id="loading-indicator" class="hidden text-center py-8 text-gray-400 text-xs">
+          กำลังโหลดข้อมูลจาก Google Sheets...
+        </div>
+        <div id="items-container" class="space-y-2.5"></div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TAB 2: MULTI-OCR & BATCH ADD FORM          -->
+      <!-- ========================================== -->
+      <section id="tab-add" class="hidden space-y-3">
+
+        <!-- OCR Upload Card -->
+        <div class="bg-white p-3.5 rounded-2xl shadow-sm space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold text-gray-800">📸 สแกนออเดอร์ (Tesseract OCR)</h2>
+            <span class="text-[10px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full">ฟรี · ไทย+อังกฤษ</span>
+          </div>
+
+          <label for="ocr-file-input" id="ocr-pick-label"
+            class="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-blue-300 rounded-xl bg-blue-50/60 active:bg-blue-100 hover:bg-blue-50 transition cursor-pointer px-2 text-center">
+            <span class="text-xs font-bold text-blue-700">แตะที่นี่เพื่อเลือกรูปแคปหน้าจอออเดอร์</span>
+            <span class="text-[11px] text-gray-500 mt-0.5">เลือกได้ทีละ 1 หรือหลายรูปพร้อมกัน</span>
+          </label>
+          <input id="ocr-file-input" type="file" accept="image/*" multiple class="sr-only" />
+
+          <!-- Progress -->
+          <div id="ocr-progress-box" class="hidden bg-blue-50 border border-blue-200 p-2.5 rounded-xl space-y-1.5">
+            <div class="flex items-center justify-between text-xs text-blue-800 font-medium">
+              <span id="ocr-status-text">กำลังเตรียมภาพ...</span>
+              <div class="flex items-center gap-2">
+                <span id="ocr-percent-text">0%</span>
+                <button type="button" onclick="cancelOCR()" class="text-[11px] text-rose-600 underline">ยกเลิก</button>
+              </div>
+            </div>
+            <div class="w-full bg-blue-200 rounded-full h-2">
+              <div id="ocr-progress-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-200" style="width: 0%"></div>
+            </div>
+            <p class="text-[10px] text-blue-600">* โหลดชุดภาษาไทยครั้งแรกอาจใช้เวลาสักครู่ ครั้งถัดไปจะไวขึ้น</p>
+          </div>
+
+          <!-- Raw OCR Text Result -->
+          <div id="ocr-raw-box" class="hidden space-y-1">
+            <div class="flex items-center justify-between">
+              <label class="text-[11px] font-medium text-gray-500">ข้อความดิบจาก OCR</label>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="reparseRawText()" class="text-[11px] text-blue-600 font-medium">แยกเป็นรายการใหม่</button>
+                <button type="button" onclick="document.getElementById('ocr-raw-box').classList.add('hidden')" class="text-[11px] text-gray-400">ซ่อน</button>
+              </div>
+            </div>
+            <textarea id="ocr-raw-text" rows="4"
+              class="w-full p-2 text-xs bg-gray-50 border border-gray-200 rounded-xl text-gray-700 font-mono"></textarea>
+          </div>
+        </div>
+
+        <!-- Common Header Fields for Batch -->
+        <div class="bg-white p-3.5 rounded-2xl shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold text-gray-800">📝 รายการสินค้าที่จะบันทึก (<span id="draft-count">1</span> รายการ)</h2>
+            <button type="button" onclick="addDraftCard()" class="text-xs font-semibold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg hover:bg-blue-100">
+              + เพิ่มรายการเอง
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 pb-2 border-b border-gray-100">
+            <div>
+              <label class="block text-[11px] font-medium text-gray-600 mb-1">วันที่ซื้อ *</label>
+              <input id="batch-date" type="date" required
+                class="w-full px-2.5 py-1.5 border border-gray-200 rounded-xl text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-gray-600 mb-1">ร้านค้าหลัก (ทุกใบ)</label>
+              <input id="batch-shopname" type="text" list="shopname-list"
+                oninput="applyDefaultShopToEmptyCards(this.value)"
+                placeholder="เว้นว่างได้ถ้าคนละร้าน"
+                class="w-full px-2.5 py-1.5 border border-gray-200 rounded-xl text-xs" />
+            </div>
+          </div>
+
+          <!-- Dynamic Item Cards Container -->
+          <div id="draft-items-container" class="space-y-3"></div>
+
+          <datalist id="shortname-list"></datalist>
+          <datalist id="shopname-list"></datalist>
+
+          <button id="submit-batch-btn" type="button" onclick="submitBatch()"
+            class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm shadow-sm transition">
+            💾 บันทึกทั้งหมดลง Google Sheets
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <!-- === SETTINGS MODAL === -->
   <div id="settings-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4">
-      <h3 class="text-base font-bold text-gray-800">⚙️ ตั้งค่า Google Apps Script URL</h3>
-      <p class="text-xs text-gray-500">วาง Web App URL ที่ได้จากการ Deploy Google Apps Script (บันทึกไว้ในเครื่องนี้)</p>
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 space-y-3">
+      <h3 class="text-sm font-bold text-gray-800">⚙️ ตั้งค่า Google Apps Script URL</h3>
+      <p class="text-[11px] text-gray-500">วาง Web App URL ที่ได้จากการ Deploy Google Apps Script</p>
       <input id="settings-url-input" type="url" placeholder="https://script.google.com/macros/s/.../exec"
         class="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs" />
       <div class="flex justify-end gap-2">
-        <button onclick="closeSettings()" class="px-4 py-2 text-xs text-gray-600 bg-gray-100 rounded-xl">ยกเลิก</button>
-        <button onclick="saveSettings()" class="px-4 py-2 text-xs text-white bg-blue-600 rounded-xl font-medium">บันทึก</button>
+        <button type="button" onclick="closeSettings()" class="px-3.5 py-1.5 text-xs text-gray-600 bg-gray-100 rounded-xl">ยกเลิก</button>
+        <button type="button" onclick="saveSettings()" class="px-3.5 py-1.5 text-xs text-white bg-blue-600 rounded-xl font-medium">บันทึก</button>
       </div>
     </div>
   </div>
@@ -233,6 +244,16 @@
     window.addEventListener('DOMContentLoaded', () => {
       document.getElementById('batch-date').valueAsDate = new Date();
       resetDrafts();
+
+      const fileInput = document.getElementById('ocr-file-input');
+      fileInput.addEventListener('change', (e) => {
+        const selectedFiles = Array.from(e.target.files || []);
+        e.target.value = '';
+        if (selectedFiles.length > 0) {
+          runBatchOCR(selectedFiles);
+        }
+      });
+
       const url = getScriptUrl();
       if (!url) {
         showBanner('กรุณากดปุ่ม ⚙️ มุมขวาบน เพื่อวาง Google Apps Script URL ก่อนเริ่มใช้งาน', 'warn');
@@ -267,14 +288,14 @@
       const isCheck = tab === 'check';
       document.getElementById('tab-check').classList.toggle('hidden', !isCheck);
       document.getElementById('tab-add').classList.toggle('hidden', isCheck);
-      document.getElementById('tab-btn-check').className = `flex-1 py-3 text-sm text-center ${isCheck ? 'tab-active' : 'tab-inactive'}`;
-      document.getElementById('tab-btn-add').className = `flex-1 py-3 text-sm text-center ${!isCheck ? 'tab-active' : 'tab-inactive'}`;
+      document.getElementById('tab-btn-check').className = `flex-1 py-2.5 text-xs sm:text-sm text-center ${isCheck ? 'tab-active' : 'tab-inactive'}`;
+      document.getElementById('tab-btn-add').className = `flex-1 py-2.5 text-xs sm:text-sm text-center ${!isCheck ? 'tab-active' : 'tab-inactive'}`;
     }
 
     function showBanner(msg, type = 'info') {
       const el = document.getElementById('status-banner');
       el.textContent = msg;
-      el.className = 'mb-3 px-4 py-2.5 rounded-xl text-sm font-medium ' + (
+      el.className = 'mb-3 px-3.5 py-2.5 rounded-xl text-xs font-medium ' + (
         type === 'error' ? 'bg-red-100 text-red-700' :
         type === 'warn'  ? 'bg-amber-100 text-amber-800' :
         type === 'success' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
@@ -352,7 +373,7 @@
         summaryBox.classList.add('hidden');
         verdictBox.classList.add('hidden');
         shopsBox.classList.add('hidden');
-        container.innerHTML = `<div class="text-center py-10 text-gray-400 text-sm">ไม่พบรายการสินค้า${query ? 'สำหรับ "' + escapeHtml(query) + '"' : ''}</div>`;
+        container.innerHTML = `<div class="text-center py-10 text-gray-400 text-xs">ไม่พบรายการสินค้า${query ? 'สำหรับ "' + escapeHtml(query) + '"' : ''}</div>`;
         return;
       }
 
@@ -392,10 +413,10 @@
         const pct = bestPrice > 0 ? ((diff / bestPrice) * 100).toFixed(1) : 0;
         verdictBox.classList.remove('hidden');
         if (diff <= 0) {
-          verdictBox.className = 'p-3.5 rounded-2xl text-sm font-semibold text-center bg-emerald-100 text-emerald-800 border border-emerald-300';
+          verdictBox.className = 'p-3 rounded-2xl text-xs font-semibold text-center bg-emerald-100 text-emerald-800 border border-emerald-300';
           verdictBox.textContent = `✅ คุ้มมาก! ถูกกว่าสถิติต่ำสุด ${Math.abs(pct)}% (ประหยัด ฿${formatNum(Math.abs(diff))}/หน่วย)`;
         } else {
-          verdictBox.className = 'p-3.5 rounded-2xl text-sm font-semibold text-center bg-rose-100 text-rose-800 border border-rose-300';
+          verdictBox.className = 'p-3 rounded-2xl text-xs font-semibold text-center bg-rose-100 text-rose-800 border border-rose-300';
           verdictBox.textContent = `⚠️ แพงกว่าสถิติต่ำสุด +${pct}% (+฿${formatNum(diff)}/หน่วย)`;
         }
       } else {
@@ -412,14 +433,14 @@
         const badgeClass = item.Platform === 'Shopee' ? 'badge-shopee' : item.Platform === 'Lazada' ? 'badge-lazada' : 'badge-other';
         const isBest = item.ID === bestItem.ID && filtered.length > 1;
         return `
-          <div class="bg-white p-3.5 rounded-2xl shadow-sm border ${isBest ? 'border-emerald-300' : 'border-gray-100'}">
+          <div class="bg-white p-3 rounded-2xl shadow-sm border ${isBest ? 'border-emerald-300' : 'border-gray-100'}">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${badgeClass}">${escapeHtml(item.Platform)}</span>
                   ${isBest ? '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">🏆 ถูกสุด</span>' : ''}
                   ${item.ShopName ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">🏪 ${escapeHtml(item.ShopName)}</span>` : ''}
-                  <span class="text-xs text-gray-400">${formatDate(item.Date)}</span>
+                  <span class="text-[11px] text-gray-400">${formatDate(item.Date)}</span>
                 </div>
                 <h3 class="text-sm font-bold text-gray-800 mt-1 truncate">${escapeHtml(item.ShortName || item.ProductName)}</h3>
                 ${item.ProductName && item.ProductName !== item.ShortName ? `<p class="text-xs text-gray-500 line-clamp-2 mt-0.5">${escapeHtml(item.ProductName)}</p>` : ''}
@@ -429,9 +450,9 @@
                 ${item.Note ? `<p class="text-[11px] text-amber-600 mt-0.5">📝 ${escapeHtml(item.Note)}</p>` : ''}
               </div>
               <div class="text-right shrink-0">
-                <p class="text-base font-bold text-blue-700">฿${formatNum(item.UnitPrice)}</p>
-                <p class="text-[11px] text-gray-400">ต่อ ${escapeHtml(item.Unit || 'ชิ้น')}</p>
-                <button onclick="deleteItem('${item.ID}')" class="mt-2 text-[11px] text-gray-300 hover:text-red-500">ลบ</button>
+                <p class="text-sm font-bold text-blue-700">฿${formatNum(item.UnitPrice)}</p>
+                <p class="text-[10px] text-gray-400">ต่อ ${escapeHtml(item.Unit || 'ชิ้น')}</p>
+                <button type="button" onclick="deleteItem('${item.ID}')" class="mt-1.5 text-[11px] text-gray-300 hover:text-red-500">ลบ</button>
               </div>
             </div>
           </div>
@@ -519,7 +540,7 @@
         return;
       }
       hintEl.classList.remove('hidden');
-      hintEl.innerHTML = `<span class="text-[10px] text-gray-500">ร้านที่เคยซื้อสินค้านี้: </span>` +
+      hintEl.innerHTML = `<span class="text-[10px] text-gray-500">ร้านที่เคยซื้อ: </span>` +
         relatedShops.map(s => `
           <button type="button" onclick="selectSuggestedShop(${index}, '${escapeHtml(s.shop)}')"
             class="text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">
@@ -539,17 +560,17 @@
         const relatedShops = getShopsForShortName(item.ShortName);
 
         return `
-          <div class="p-3.5 rounded-2xl border border-gray-200 bg-gray-50/60 space-y-2.5">
+          <div class="p-3 rounded-2xl border border-gray-200 bg-gray-50/70 space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-blue-700 bg-blue-100 px-2.5 py-0.5 rounded-full">รายการที่ #${idx + 1}</span>
-              <div class="flex items-center gap-2">
+              <span class="text-[11px] font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full">รายการที่ #${idx + 1}</span>
+              <div class="flex items-center gap-1.5">
                 <select onchange="updateDraftField(${idx}, 'Platform', this.value)"
                   class="px-2 py-1 border border-gray-200 rounded-lg text-xs bg-white font-medium">
                   <option value="Shopee" ${item.Platform === 'Shopee' ? 'selected' : ''}>Shopee</option>
                   <option value="Lazada" ${item.Platform === 'Lazada' ? 'selected' : ''}>Lazada</option>
                   <option value="อื่นๆ" ${item.Platform === 'อื่นๆ' ? 'selected' : ''}>อื่นๆ</option>
                 </select>
-                <button type="button" onclick="removeDraftCard(${idx})" class="text-xs text-rose-500 hover:text-rose-700 px-1.5 py-0.5">
+                <button type="button" onclick="removeDraftCard(${idx})" class="text-xs text-rose-500 hover:text-rose-700 px-1 py-0.5">
                   🗑️ ลบ
                 </button>
               </div>
@@ -560,17 +581,17 @@
               <input type="text" list="shortname-list" value="${escapeHtml(item.ShortName)}"
                 oninput="updateDraftField(${idx}, 'ShortName', this.value)"
                 placeholder="เช่น ทิชชู่เปียก, อาหารแมว, แชมพู"
-                class="w-full px-3 py-1.5 bg-white border border-gray-200 rounded-xl text-sm" />
+                class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-sm" />
             </div>
 
             <div>
               <label class="block text-[11px] font-medium text-gray-600 mb-0.5">ชื่อร้านค้า (แยกแต่ละรายการได้)</label>
               <input id="draft-shop-${idx}" type="text" list="shopname-list" value="${escapeHtml(item.ShopName)}"
                 oninput="updateDraftField(${idx}, 'ShopName', this.value)"
-                placeholder="ระบุชื่อร้านค้า เพื่อเทียบราคาหลายร้านในสินค้าเดียวกัน"
-                class="w-full px-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
-              <div id="draft-shop-hints-${idx}" class="${relatedShops.length > 0 ? 'flex flex-wrap items-center gap-1 mt-1.5' : 'hidden flex-wrap items-center gap-1 mt-1.5'}">
-                ${relatedShops.length > 0 ? `<span class="text-[10px] text-gray-500">ร้านที่เคยซื้อสินค้านี้: </span>` + relatedShops.map(s => `
+                placeholder="ระบุชื่อร้านค้า เพื่อเทียบราคาหลายร้าน"
+                class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
+              <div id="draft-shop-hints-${idx}" class="${relatedShops.length > 0 ? 'flex flex-wrap items-center gap-1 mt-1' : 'hidden flex-wrap items-center gap-1 mt-1'}">
+                ${relatedShops.length > 0 ? `<span class="text-[10px] text-gray-500">ร้านที่เคยซื้อ: </span>` + relatedShops.map(s => `
                   <button type="button" onclick="selectSuggestedShop(${idx}, '${escapeHtml(s.shop)}')"
                     class="text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">
                     🏪 ${escapeHtml(s.shop)} (฿${formatNum(s.bestPrice)})
@@ -584,57 +605,57 @@
               <input type="text" value="${escapeHtml(item.ProductName)}"
                 oninput="updateDraftField(${idx}, 'ProductName', this.value)"
                 placeholder="ชื่อสินค้าเต็ม..."
-                class="w-full px-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
+                class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
             </div>
 
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-3 gap-1.5">
               <div>
-                <label class="block text-[11px] font-medium text-gray-600 mb-0.5">ยอดจ่ายสุทธิ (฿) *</label>
+                <label class="block text-[10px] font-medium text-gray-600 mb-0.5">ยอดจ่าย (฿) *</label>
                 <input type="number" step="0.01" value="${item.TotalPaid}"
                   oninput="updateDraftField(${idx}, 'TotalPaid', this.value)"
                   placeholder="0.00"
-                  class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-sm font-bold text-blue-700" />
+                  class="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-xl text-sm font-bold text-blue-700" />
               </div>
               <div>
-                <label class="block text-[11px] font-medium text-gray-600 mb-0.5">จำนวน *</label>
+                <label class="block text-[10px] font-medium text-gray-600 mb-0.5">จำนวน *</label>
                 <input type="number" step="0.01" value="${item.Qty}"
                   oninput="updateDraftField(${idx}, 'Qty', this.value)"
-                  class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-sm" />
+                  class="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-xl text-sm" />
               </div>
               <div>
-                <label class="block text-[11px] font-medium text-gray-600 mb-0.5">หน่วย</label>
+                <label class="block text-[10px] font-medium text-gray-600 mb-0.5">หน่วย</label>
                 <input type="text" value="${escapeHtml(item.Unit)}"
                   oninput="updateDraftField(${idx}, 'Unit', this.value)"
                   placeholder="ชิ้น/แพ็ค"
-                  class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-sm" />
+                  class="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-xl text-sm" />
               </div>
             </div>
 
-            <div class="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-blue-100">
+            <div class="flex items-center justify-between bg-white px-2.5 py-1.5 rounded-xl border border-blue-100">
               <span class="text-[11px] text-gray-500">ราคาต่อหน่วย:</span>
-              <span id="draft-up-${idx}" class="text-sm font-bold text-blue-700">฿${formatNum(up)} / ${escapeHtml(item.Unit || 'ชิ้น')}</span>
+              <span id="draft-up-${idx}" class="text-xs font-bold text-blue-700">฿${formatNum(up)} / ${escapeHtml(item.Unit || 'ชิ้น')}</span>
             </div>
 
             <div>
               <input type="text" value="${escapeHtml(item.Note)}"
                 oninput="updateDraftField(${idx}, 'Note', this.value)"
                 placeholder="หมายเหตุ (เช่น ส่วนลด/แฟลชเซลล์)"
-                class="w-full px-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
+                class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
             </div>
           </div>
         `;
       }).join('');
     }
 
-    // === LOGIC: IMAGE PREPROCESS & FAST TESSERACT.JS v5 OCR ===
+    // === LOGIC: IMAGE PREPROCESS & TESSERACT.JS v5 OCR (tha+eng) ===
     function preprocessImageForOCR(file) {
       return new Promise((resolve) => {
         const img = new Image();
         const objectUrl = URL.createObjectURL(file);
         img.onload = () => {
           URL.revokeObjectURL(objectUrl);
-          let w = img.width;
-          let h = img.height;
+          let w = img.width || 800;
+          let h = img.height || 800;
           if (w > CONFIG.OCR_MAX_WIDTH) {
             h = Math.round((h * CONFIG.OCR_MAX_WIDTH) / w);
             w = CONFIG.OCR_MAX_WIDTH;
@@ -646,18 +667,6 @@
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, w, h);
           ctx.drawImage(img, 0, 0, w, h);
-
-          // แปลงเป็น Grayscale + เพิ่ม Contrast เล็กน้อยให้ตัวอักษรคมและอ่านไวขึ้น
-          try {
-            const imgData = ctx.getImageData(0, 0, w, h);
-            const d = imgData.data;
-            for (let i = 0; i < d.length; i += 4) {
-              const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-              const contrasted = gray > 180 ? 255 : gray < 90 ? 0 : gray;
-              d[i] = d[i + 1] = d[i + 2] = contrasted;
-            }
-            ctx.putImageData(imgData, 0, 0);
-          } catch (_) {}
 
           canvas.toBlob((blob) => resolve(blob || file), 'image/jpeg', 0.85);
         };
@@ -679,9 +688,24 @@
       showBanner('ยกเลิกการสแกน OCR แล้ว', 'warn');
     }
 
-    async function runBatchOCR(event) {
-      const files = Array.from(event.target.files || []);
-      if (files.length === 0) return;
+    function reparseRawText() {
+      const raw = document.getElementById('ocr-raw-text').value || '';
+      const defaultShop = document.getElementById('batch-shopname').value.trim();
+      const extracted = parseMultiItemsFromOCR(raw, defaultShop);
+      if (extracted.length > 0) {
+        draftItems = extracted;
+        renderDraftCards();
+        showBanner(`แยกเป็น ${extracted.length} รายการใหม่แล้ว`, 'success');
+      }
+    }
+
+    async function runBatchOCR(files) {
+      if (!files || files.length === 0) return;
+
+      if (typeof Tesseract === 'undefined') {
+        showBanner('ไม่พบไลบรารี Tesseract OCR กรุณาเปิดใน Chrome/Safari แล้วรีเฟรชหน้าเว็บ', 'error');
+        return;
+      }
 
       isOcrCancelled = false;
       const progressBox = document.getElementById('ocr-progress-box');
@@ -695,7 +719,7 @@
       rawBox.classList.add('hidden');
       percentText.textContent = '5%';
       progressBar.style.width = '5%';
-      statusText.textContent = 'กำลังโหลดตัวอ่านภาษาไทย+อังกฤษ...';
+      statusText.textContent = 'กำลังเตรียมชุดภาษา tha+eng...';
 
       let allRawTexts = [];
       let extractedItems = [];
@@ -703,27 +727,19 @@
 
       try {
         activeOcrWorker = await Tesseract.createWorker('tha+eng', 1, {
-          workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js',
-          corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5/tesseract-core.wasm.js',
-          langPath: 'https://tessdata.projectnaptha.com/4.0.0',
           logger: m => {
             if (isOcrCancelled) return;
-            if (m.status === 'loading language traineddata') {
-              const p = Math.round((m.progress || 0) * 100);
-              statusText.textContent = `กำลังดาวน์โหลดชุดภาษาไทย (${p}%)...`;
-              percentText.textContent = p + '%';
-              progressBar.style.width = p + '%';
-            } else if (m.status === 'recognizing text') {
-              const p = Math.round((m.progress || 0) * 100);
-              percentText.textContent = p + '%';
-              progressBar.style.width = p + '%';
+            if (typeof m.progress === 'number') {
+              const pct = Math.max(5, Math.round(m.progress * 100));
+              percentText.textContent = pct + '%';
+              progressBar.style.width = pct + '%';
             }
           }
         });
 
         for (let i = 0; i < files.length; i++) {
           if (isOcrCancelled) return;
-          statusText.textContent = `กำลังย่อและสแกนรูปที่ ${i + 1} จาก ${files.length}...`;
+          statusText.textContent = `กำลังสแกนรูปที่ ${i + 1} จาก ${files.length}...`;
           const optimizedBlob = await preprocessImageForOCR(files[i]);
           if (isOcrCancelled) return;
 
@@ -755,7 +771,7 @@
         }
       } catch (err) {
         if (!isOcrCancelled) {
-          showBanner('เกิดข้อผิดพลาดในการสแกนภาพ: ' + err.message, 'error');
+          showBanner('สแกน OCR ไม่สำเร็จบนเบราว์เซอร์นี้ (ลองเปิดใน Chrome/Safari): ' + (err && err.message ? err.message : 'ไม่ทราบสาเหตุ'), 'error');
         }
       } finally {
         if (activeOcrWorker) {
@@ -763,7 +779,6 @@
           activeOcrWorker = null;
         }
         progressBox.classList.add('hidden');
-        event.target.value = '';
       }
     }
 
@@ -788,3 +803,202 @@
       }
 
       let items = [];
+      let nameBuffer = [];
+      let detectedShop = defaultShop;
+
+      for (let i = 0; i < rawLines.length; i++) {
+        const line = rawLines[i];
+
+        const shopHeaderMatch = line.match(/^(?:Mall|ร้านแนะนำ|LazMall)\s*[|｜]\s*(.+)/i);
+        if (shopHeaderMatch && shopHeaderMatch[1].trim().length >= 2) {
+          detectedShop = shopHeaderMatch[1].trim();
+          continue;
+        }
+
+        if (/สินค้ารวม\s*\d+\s*รายการ/i.test(line)) {
+          if (items.length === 0 && nameBuffer.length > 0) {
+            items.push(createEmptyDraft({
+              Platform: platform,
+              ShopName: detectedShop,
+              ProductName: nameBuffer.join(' '),
+              TotalPaid: grandTotal || '',
+              Qty: grandQty || 1
+            }));
+            nameBuffer = [];
+          }
+          break;
+        }
+
+        const priceRegex = /(?:[฿B]\s*([\d,]+\.?\d*)|(?:^|\s)([\d,]+\.\d{2})(?:\s|$))/;
+        const pMatch = line.match(priceRegex);
+        const qMatch = line.match(/(?:^|\s)[x×]\s*(\d+)(?:\s|$)/i);
+        const isVariantLine = /^(?:ตัวเลือกสินค้า|ตัวเลือก|สี|ขนาด|Option|Variation)/i.test(line);
+
+        if (pMatch || qMatch) {
+          let priceVal = '';
+          if (pMatch) {
+            const rawNum = (pMatch[1] || pMatch[2] || '').replace(/,/g, '');
+            const parsed = parseFloat(rawNum);
+            if (!isNaN(parsed) && parsed > 0) priceVal = parsed;
+          }
+          const qtyVal = qMatch && Number(qMatch[1]) > 0 ? Number(qMatch[1]) : 1;
+
+          const inlineText = line
+            .replace(/(?:[฿B]\s*[\d,]+\.?\d*|(?:^|\s)[\d,]+\.\d{2}(?:\s|$))/g, '')
+            .replace(/(?:^|\s)[x×]\s*\d+(?:\s|$)/gi, '')
+            .trim();
+          if (inlineText.length >= 5 && !junkLinePattern.test(inlineText) && !isVariantLine) {
+            nameBuffer.push(inlineText);
+          }
+
+          if (nameBuffer.length > 0) {
+            items.push(createEmptyDraft({
+              Platform: platform,
+              ShopName: detectedShop,
+              ProductName: nameBuffer.join(' '),
+              TotalPaid: priceVal,
+              Qty: qtyVal
+            }));
+            nameBuffer = [];
+          } else if (items.length > 0) {
+            const last = items[items.length - 1];
+            if (!last.TotalPaid && priceVal) last.TotalPaid = priceVal;
+            if (qMatch && qtyVal > 1) last.Qty = qtyVal;
+          }
+          continue;
+        }
+
+        if (!junkLinePattern.test(line) && !isVariantLine && !/^[฿B\d\s.,=+-]+$/.test(line) && line.length >= 4) {
+          if (nameBuffer.length < 2) {
+            nameBuffer.push(line);
+          }
+        }
+      }
+
+      if (nameBuffer.length > 0) {
+        items.push(createEmptyDraft({
+          Platform: platform,
+          ShopName: detectedShop,
+          ProductName: nameBuffer.join(' '),
+          TotalPaid: items.length === 0 && grandTotal ? grandTotal : '',
+          Qty: items.length === 0 && grandQty ? grandQty : 1
+        }));
+      }
+
+      if (items.length === 1 && !items[0].TotalPaid && grandTotal) {
+        items[0].TotalPaid = grandTotal;
+      }
+
+      return items;
+    }
+
+    // === LOGIC: BATCH SUBMIT & DELETE ===
+    async function submitBatch() {
+      const url = getScriptUrl();
+      if (!url) {
+        openSettings();
+        return;
+      }
+
+      const dateVal = document.getElementById('batch-date').value;
+      const fallbackShop = document.getElementById('batch-shopname').value.trim();
+
+      for (let i = 0; i < draftItems.length; i++) {
+        const it = draftItems[i];
+        if (!it.ShortName.trim() && !it.ProductName.trim()) {
+          showBanner(`กรุณากรอกชื่อสินค้าในรายการที่ #${i + 1}`, 'warn');
+          return;
+        }
+        if (!it.TotalPaid || Number(it.TotalPaid) <= 0) {
+          showBanner(`กรุณากรอกยอดจ่ายสุทธิในรายการที่ #${i + 1}`, 'warn');
+          return;
+        }
+      }
+
+      const btn = document.getElementById('submit-batch-btn');
+      btn.disabled = true;
+
+      let successCount = 0;
+      try {
+        for (let i = 0; i < draftItems.length; i++) {
+          btn.textContent = `⏳ กำลังบันทึก (${i + 1}/${draftItems.length})...`;
+          const it = draftItems[i];
+          const payload = {
+            action: 'add',
+            Date: dateVal,
+            Platform: it.Platform,
+            ShortName: it.ShortName.trim() || it.ProductName.trim(),
+            ProductName: it.ProductName.trim(),
+            ShopName: (it.ShopName || fallbackShop).trim(),
+            TotalPaid: parseFloat(it.TotalPaid) || 0,
+            Qty: parseFloat(it.Qty) || 1,
+            Unit: it.Unit.trim() || 'ชิ้น',
+            Note: it.Note.trim()
+          };
+
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+          const json = await res.json();
+          if (json.status === 'success') {
+            successCount++;
+          }
+        }
+
+        if (successCount > 0) {
+          showBanner(`บันทึกสำเร็จ ${successCount} รายการลง Google Sheets เรียบร้อย!`, 'success');
+          document.getElementById('batch-shopname').value = '';
+          document.getElementById('ocr-raw-box').classList.add('hidden');
+          resetDrafts();
+          await loadData();
+          switchTab('check');
+        }
+      } catch (err) {
+        showBanner('เกิดข้อผิดพลาดระหว่างบันทึก: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '💾 บันทึกทั้งหมดลง Google Sheets';
+      }
+    }
+
+    async function deleteItem(id) {
+      if (!confirm('ต้องการลบรายการนี้ใช่หรือไม่?')) return;
+      const url = getScriptUrl();
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'delete', id: id })
+        });
+        const json = await res.json();
+        if (json.status === 'success') {
+          showBanner('ลบรายการเรียบร้อย', 'success');
+          loadData();
+        }
+      } catch (err) {
+        showBanner('ลบไม่สำเร็จ: ' + err.message, 'error');
+      }
+    }
+
+    // === HELPERS ===
+    function formatNum(n) {
+      return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatDate(d) {
+      if (!d) return '-';
+      const dt = new Date(d);
+      if (isNaN(dt)) return d;
+      return dt.toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: '2-digit' });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+  </script>
+</body>
+</html>
