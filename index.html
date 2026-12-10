@@ -184,7 +184,7 @@
 
           <div class="grid grid-cols-2 gap-2.5 pb-2 border-b border-gray-100">
             <div>
-              <label class="block text-[11px] font-medium text-gray-600 mb-1">วันที่ซื้อ *</label>
+              <label class="block text-[11px] font-medium text-gray-600 mb-1">วันที่ซื้อ (ใช้ร่วมกัน) *</label>
               <input id="batch-date" type="date" required
                 class="w-full px-2.5 py-1.5 border border-gray-200 rounded-xl text-xs" />
             </div>
@@ -460,7 +460,7 @@
       }).join('');
     }
 
-    // === LOGIC: DRAFT CARDS MANAGEMENT ===
+    // === LOGIC: DRAFT CARDS MANAGEMENT (DIRECT DOM SYNC) ===
     function resetDrafts() {
       const defaultShop = document.getElementById('batch-shopname') ? document.getElementById('batch-shopname').value.trim() : '';
       draftItems = [createEmptyDraft({ ShopName: defaultShop })];
@@ -473,8 +473,8 @@
         ShopName: overrides.ShopName || '',
         ShortName: overrides.ShortName || '',
         ProductName: overrides.ProductName || '',
-        TotalPaid: overrides.TotalPaid || '',
-        Qty: overrides.Qty || 1,
+        TotalPaid: overrides.TotalPaid !== undefined ? String(overrides.TotalPaid) : '',
+        Qty: overrides.Qty !== undefined ? String(overrides.Qty) : '1',
         Unit: overrides.Unit || 'ชิ้น',
         Note: overrides.Note || ''
       };
@@ -491,7 +491,9 @@
         if (!it._shopEdited) {
           it.ShopName = val;
           const inputEl = document.getElementById(`draft-shop-${idx}`);
-          if (inputEl) inputEl.value = val;
+          if (inputEl && document.activeElement !== inputEl) {
+            inputEl.value = val;
+          }
         }
       });
     }
@@ -512,7 +514,21 @@
       renderDraftCards();
     }
 
+    function refreshUnitPricePreview(index) {
+      const it = draftItems[index];
+      if (!it) return;
+      const total = parseFloat(it.TotalPaid) || 0;
+      const qty = parseFloat(it.Qty) || 1;
+      const unit = (it.Unit || 'ชิ้น').trim() || 'ชิ้น';
+      const up = qty > 0 ? total / qty : 0;
+      const previewEl = document.getElementById(`draft-up-${index}`);
+      if (previewEl) {
+        previewEl.textContent = `฿${formatNum(up)} / ${unit}`;
+      }
+    }
+
     function updateDraftField(index, field, value) {
+      if (!draftItems[index]) return;
       draftItems[index][field] = value;
       if (field === 'ShopName') {
         draftItems[index]._shopEdited = true;
@@ -521,12 +537,7 @@
         updateRelatedShopsHint(index, value);
       }
       if (field === 'TotalPaid' || field === 'Qty' || field === 'Unit') {
-        const total = parseFloat(draftItems[index].TotalPaid) || 0;
-        const qty = parseFloat(draftItems[index].Qty) || 1;
-        const unit = draftItems[index].Unit || 'ชิ้น';
-        const up = qty > 0 ? total / qty : 0;
-        const previewEl = document.getElementById(`draft-up-${index}`);
-        if (previewEl) previewEl.textContent = `฿${formatNum(up)} / ${unit}`;
+        refreshUnitPricePreview(index);
       }
     }
 
@@ -564,7 +575,7 @@
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full">รายการที่ #${idx + 1}</span>
               <div class="flex items-center gap-1.5">
-                <select onchange="updateDraftField(${idx}, 'Platform', this.value)"
+                <select id="draft-platform-${idx}" onchange="updateDraftField(${idx}, 'Platform', this.value)"
                   class="px-2 py-1 border border-gray-200 rounded-lg text-xs bg-white font-medium">
                   <option value="Shopee" ${item.Platform === 'Shopee' ? 'selected' : ''}>Shopee</option>
                   <option value="Lazada" ${item.Platform === 'Lazada' ? 'selected' : ''}>Lazada</option>
@@ -578,7 +589,7 @@
 
             <div>
               <label class="block text-[11px] font-medium text-gray-600 mb-0.5">ชื่อเรียกสั้น / หมวดหมู่มาตรฐาน *</label>
-              <input type="text" list="shortname-list" value="${escapeHtml(item.ShortName)}"
+              <input id="draft-shortname-${idx}" type="text" list="shortname-list" value="${escapeHtml(item.ShortName)}"
                 oninput="updateDraftField(${idx}, 'ShortName', this.value)"
                 placeholder="เช่น ทิชชู่เปียก, อาหารแมว, แชมพู"
                 class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-sm" />
@@ -592,7 +603,7 @@
                 class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
               <div id="draft-shop-hints-${idx}" class="${relatedShops.length > 0 ? 'flex flex-wrap items-center gap-1 mt-1' : 'hidden flex-wrap items-center gap-1 mt-1'}">
                 ${relatedShops.length > 0 ? `<span class="text-[10px] text-gray-500">ร้านที่เคยซื้อ: </span>` + relatedShops.map(s => `
-                  <button type="button" onclick="selectSuggestedShop(${index}, '${escapeHtml(s.shop)}')"
+                  <button type="button" onclick="selectSuggestedShop(${idx}, '${escapeHtml(s.shop)}')"
                     class="text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">
                     🏪 ${escapeHtml(s.shop)} (฿${formatNum(s.bestPrice)})
                   </button>
@@ -602,7 +613,7 @@
 
             <div>
               <label class="block text-[11px] font-medium text-gray-600 mb-0.5">ชื่อสินค้าเต็ม (จากร้านค้า)</label>
-              <input type="text" value="${escapeHtml(item.ProductName)}"
+              <input id="draft-product-${idx}" type="text" value="${escapeHtml(item.ProductName)}"
                 oninput="updateDraftField(${idx}, 'ProductName', this.value)"
                 placeholder="ชื่อสินค้าเต็ม..."
                 class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
@@ -611,20 +622,20 @@
             <div class="grid grid-cols-3 gap-1.5">
               <div>
                 <label class="block text-[10px] font-medium text-gray-600 mb-0.5">ยอดจ่าย (฿) *</label>
-                <input type="number" step="0.01" value="${item.TotalPaid}"
+                <input id="draft-total-${idx}" type="number" step="0.01" value="${escapeHtml(item.TotalPaid)}"
                   oninput="updateDraftField(${idx}, 'TotalPaid', this.value)"
                   placeholder="0.00"
                   class="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-xl text-sm font-bold text-blue-700" />
               </div>
               <div>
                 <label class="block text-[10px] font-medium text-gray-600 mb-0.5">จำนวน *</label>
-                <input type="number" step="0.01" value="${item.Qty}"
+                <input id="draft-qty-${idx}" type="number" step="0.01" value="${escapeHtml(item.Qty)}"
                   oninput="updateDraftField(${idx}, 'Qty', this.value)"
                   class="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-xl text-sm" />
               </div>
               <div>
                 <label class="block text-[10px] font-medium text-gray-600 mb-0.5">หน่วย</label>
-                <input type="text" value="${escapeHtml(item.Unit)}"
+                <input id="draft-unit-${idx}" type="text" value="${escapeHtml(item.Unit)}"
                   oninput="updateDraftField(${idx}, 'Unit', this.value)"
                   placeholder="ชิ้น/แพ็ค"
                   class="w-full px-2 py-1.5 bg-white border border-gray-200 rounded-xl text-sm" />
@@ -637,7 +648,7 @@
             </div>
 
             <div>
-              <input type="text" value="${escapeHtml(item.Note)}"
+              <input id="draft-note-${idx}" type="text" value="${escapeHtml(item.Note)}"
                 oninput="updateDraftField(${idx}, 'Note', this.value)"
                 placeholder="หมายเหตุ (เช่น ส่วนลด/แฟลชเซลล์)"
                 class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
@@ -645,6 +656,31 @@
           </div>
         `;
       }).join('');
+    }
+
+    // อ่านค่าล่าสุดจาก DOM ตรงๆ ก่อนบันทึก ป้องกันกรณีพิมพ์แล้วค่าใน state คลาดเคลื่อน
+    function readDraftFromDOM(index) {
+      const it = draftItems[index];
+      if (!it) return null;
+      const pEl = document.getElementById(`draft-platform-${index}`);
+      const snEl = document.getElementById(`draft-shortname-${index}`);
+      const shEl = document.getElementById(`draft-shop-${index}`);
+      const prEl = document.getElementById(`draft-product-${index}`);
+      const toEl = document.getElementById(`draft-total-${index}`);
+      const qEl = document.getElementById(`draft-qty-${index}`);
+      const uEl = document.getElementById(`draft-unit-${index}`);
+      const nEl = document.getElementById(`draft-note-${index}`);
+
+      return {
+        Platform: pEl ? pEl.value : it.Platform,
+        ShortName: snEl ? snEl.value : it.ShortName,
+        ShopName: shEl ? shEl.value : it.ShopName,
+        ProductName: prEl ? prEl.value : it.ProductName,
+        TotalPaid: toEl ? toEl.value : it.TotalPaid,
+        Qty: qEl ? qEl.value : it.Qty,
+        Unit: uEl ? uEl.value : it.Unit,
+        Note: nEl ? nEl.value : it.Note
+      };
     }
 
     // === LOGIC: IMAGE PREPROCESS & TESSERACT.JS v5 OCR (tha+eng) ===
@@ -692,7 +728,7 @@
       const raw = document.getElementById('ocr-raw-text').value || '';
       const defaultShop = document.getElementById('batch-shopname').value.trim();
       const extracted = parseMultiItemsFromOCR(raw, defaultShop);
-      draftItems = extracted.length > 0 ? extracted : [createEmptyDraft({ ShopName: defaultShop, Note: raw.slice(0, 120) })];
+      draftItems = extracted.length > 0 ? extracted : [createEmptyDraft({ ShopName: defaultShop, ProductName: raw.replace(/\s+/g, ' ').trim().slice(0, 100) })];
       renderDraftCards();
       showBanner(`อัปเดตรายการเป็น ${draftItems.length} การ์ดแล้ว`, 'success');
     }
@@ -756,26 +792,26 @@
         rawTextEl.value = allRawTexts.join('\n\n');
         rawBox.classList.remove('hidden');
 
-        // รับประกันว่าต้องสร้างการ์ดอย่างน้อย 1 รายการเสมอ เพื่อไม่ให้หน้าว่าง/ไม่ลงข้อมูล
         if (extractedItems.length === 0) {
-          const fallbackName = allRawTexts.join(' ').replace(/\s+/g, ' ').slice(0, 80);
+          const fallbackName = allRawTexts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 100);
           extractedItems.push(createEmptyDraft({
             ShopName: defaultShop,
             ProductName: fallbackName
           }));
         }
 
-        const isFirstEmpty = draftItems.length === 1 && !draftItems[0].ProductName && !draftItems[0].ShortName && !draftItems[0].TotalPaid;
+        const firstDom = readDraftFromDOM(0) || draftItems[0];
+        const isFirstEmpty = draftItems.length === 1 && !firstDom.ProductName && !firstDom.ShortName && !firstDom.TotalPaid;
         if (isFirstEmpty) {
           draftItems = extractedItems;
         } else {
           draftItems.push(...extractedItems);
         }
         renderDraftCards();
-        showBanner(`สแกนเสร็จแล้ว (${extractedItems.length} รายการ) ตรวจสอบยอดจ่าย/ชื่อเรียกสั้น แล้วกดบันทึกได้เลย`, 'success');
+        showBanner(`สแกนเสร็จแล้ว (${extractedItems.length} รายการ) กรอกหรือแก้ข้อมูลในรายการได้เลย`, 'success');
       } catch (err) {
         if (!isOcrCancelled) {
-          showBanner('สแกน OCR ไม่สำเร็จ: ' + (err && err.message ? err.message : 'ไม่ทราบสาเหตุ') + ' (สามารถกรอกลงการ์ดด้านล่างได้ทันที)', 'error');
+          showBanner('สแกน OCR ไม่สำเร็จ: ' + (err && err.message ? err.message : 'ไม่ทราบสาเหตุ'), 'error');
         }
       } finally {
         if (activeOcrWorker) {
@@ -906,9 +942,10 @@
 
       const dateVal = document.getElementById('batch-date').value;
       const fallbackShop = document.getElementById('batch-shopname').value.trim();
+      const currentItems = draftItems.map((_, idx) => readDraftFromDOM(idx)).filter(Boolean);
 
-      for (let i = 0; i < draftItems.length; i++) {
-        const it = draftItems[i];
+      for (let i = 0; i < currentItems.length; i++) {
+        const it = currentItems[i];
         if (!it.ShortName.trim() && !it.ProductName.trim()) {
           showBanner(`กรุณากรอกชื่อสินค้าในรายการที่ #${i + 1}`, 'warn');
           return;
@@ -925,9 +962,9 @@
       let successCount = 0;
       let lastError = '';
       try {
-        for (let i = 0; i < draftItems.length; i++) {
-          btn.textContent = `⏳ กำลังบันทึก (${i + 1}/${draftItems.length})...`;
-          const it = draftItems[i];
+        for (let i = 0; i < currentItems.length; i++) {
+          btn.textContent = `⏳ กำลังบันทึก (${i + 1}/${currentItems.length})...`;
+          const it = currentItems[i];
           const payload = {
             action: 'add',
             Date: dateVal,
@@ -937,8 +974,8 @@
             ShopName: (it.ShopName || fallbackShop).trim(),
             TotalPaid: parseFloat(it.TotalPaid) || 0,
             Qty: parseFloat(it.Qty) || 1,
-            Unit: it.Unit.trim() || 'ชิ้น',
-            Note: it.Note.trim()
+            Unit: (it.Unit || 'ชิ้น').trim() || 'ชิ้น',
+            Note: (it.Note || '').trim()
           };
 
           const res = await fetch(url, {
