@@ -603,7 +603,7 @@
                 class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
               <div id="draft-shop-hints-${idx}" class="${relatedShops.length > 0 ? 'flex flex-wrap items-center gap-1 mt-1' : 'hidden flex-wrap items-center gap-1 mt-1'}">
                 ${relatedShops.length > 0 ? `<span class="text-[10px] text-gray-500">ร้านที่เคยซื้อ: </span>` + relatedShops.map(s => `
-                  <button type="button" onclick="selectSuggestedShop(${idx}, '${escapeHtml(s.shop)}')"
+                  <button type="button" onclick="selectSuggestedShop(${index}, '${escapeHtml(s.shop)}')"
                     class="text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">
                     🏪 ${escapeHtml(s.shop)} (฿${formatNum(s.bestPrice)})
                   </button>
@@ -821,70 +821,71 @@
       }
     }
 
-    // ดึงตัวเลขราคาที่มีแนวโน้มเป็นราคาสินค้า/ยอดจ่ายจากข้อความ OCR
-    function extractCandidatePrices(text) {
-      const results = [];
-      const lines = (text || '').split('\n').map(l => l.trim()).filter(Boolean);
-
-      for (const line of lines) {
-        // ข้ามบรรทัดที่เป็นเวลา (19:25), เปอร์เซ็นต์ (87%), หรือรหัสยาวๆ
-        if (/^\d{1,2}:\d{2}$/.test(line) || /%/.test(line)) continue;
-
-        // 1. จับเลขที่นำหน้าด้วย ฿, B, 8 (กรณี ฿ อ่านเพี้ยน) หรือตามหลังด้วย บาท/THB
-        const currencyMatches = [...line.matchAll(/(?:[฿B]\s*|บาท\s*|THB\s*)([\d,]+\.?\d*)/gi)];
-        for (const m of currencyMatches) {
-          const val = parseFloat(m[1].replace(/,/g, ''));
-          if (!isNaN(val) && val > 0 && val < 1000000) {
-            results.push(val);
-          }
-        }
-
-        // 2. จับเลขทศนิยม 2 ตำแหน่ง เช่น 92.00, 129.50
-        const decMatches = [...line.matchAll(/(?:^|[^\d:])(\d{1,6}\.\d{2})(?!\d)/g)];
-        for (const m of decMatches) {
-          const val = parseFloat(m[1]);
-          if (!isNaN(val) && val > 0 && val < 1000000) {
-            results.push(val);
-          }
-        }
-
-        // 3. จับตัวเลขจำนวนเต็มที่อยู่เดี่ยวๆ ในบรรทัด (เช่น "92" หรือ "137")
-        const standaloneInt = line.match(/^(?:฿|B)?\s*(\d{2,6})\s*$/);
-        if (standaloneInt) {
-          const val = parseInt(standaloneInt[1], 10);
-          if (!isNaN(val) && val > 0 && val < 1000000) {
-            results.push(val);
-          }
-        }
-      }
-
-      return results;
+    // แยกตัวเลขจากข้อความราคา โดยรองรับทั้ง ฿245, B245, ฿496.00 และตัวเลขติดคำว่า สินค้ารวม / Total
+    function parsePriceNum(raw) {
+      if (!raw) return null;
+      const cleaned = String(raw).replace(/,/g, '').trim();
+      const val = parseFloat(cleaned);
+      if (isNaN(val) || val <= 0 || val >= 1000000) return null;
+      return val;
     }
 
     function parseMultiItemsFromOCR(text, defaultShop = '') {
-      const lower = (text || '').toLowerCase();
+      const cleanStr = text || '';
+      const lower = cleanStr.toLowerCase();
+
+      // 1. ระบุแพลตฟอร์มจากคำสำคัญ
       let platform = 'Shopee';
-      if (lower.includes('lazada') || lower.includes('ลาซาด้า')) {
+      if (
+        lower.includes('lazada') ||
+        lower.includes('ลาซาด้า') ||
+        lower.includes('order summary') ||
+        lower.includes('subtotal') ||
+        lower.includes('return/refund') ||
+        /\btotal\b/i.test(cleanStr)
+      ) {
         platform = 'Lazada';
-      } else if (lower.includes('shopee') || lower.includes('ช้อปปี้') || lower.includes('coins') || lower.includes('คืนเงิน/คืนสินค้า')) {
-        platform = 'Shopee';
       }
 
-      const rawLines = (text || '').split('\n').map(l => l.trim()).filter(Boolean);
-      const junkLinePattern = /(^\d{1,2}:\d{2}|ให้คะแนน|คืนเงิน|คืนสินค้า|ซื้ออีกครั้ง|สำเร็จ|ที่ต้องได้รับ|ที่ต้องจัดส่ง|ที่ต้องชำระ|โค้ดส่วนลด|Coins|Shopee|Lazada|แชทเลย|ดูร้านค้า|รายละเอียดคำสั่งซื้อ|ช่องทางการชำระเงิน|หมายเลขคำสั่งซื้อ|เวลาที่สั่งซื้อ|เวลาที่ชำระเงิน|ยอดรวมสินค้า|ค่าจัดส่ง|ส่วนลดค่าจัดส่ง|รวมทั้งสิ้น|ยอดชำระ|คำสั่งซื้อทั้งหมด)/i;
+      const rawLines = cleanStr.split('\n').map(l => l.trim()).filter(Boolean);
+      const junkLinePattern = /(^\d{1,2}:\d{2}|ให้คะแนน|คืนเงิน|คืนสินค้า|ซื้ออีกครั้ง|สำเร็จ|ที่ต้องได้รับ|ที่ต้องจัดส่ง|ที่ต้องชำระ|โค้ดส่วนลด|Coins|Shopee|Lazada|แชทเลย|ดูร้านค้า|รายละเอียดคำสั่งซื้อ|ช่องทางการชำระเงิน|หมายเลขคำสั่งซื้อ|เวลาที่สั่งซื้อ|เวลาที่ชำระเงิน|ยอดรวมสินค้า|ค่าจัดส่ง|ส่วนลดค่าจัดส่ง|Order Summary|Subtotal|Shipping Fee|Item Discount|Lazada Discount|Shipping Fee Voucher|Return\/Refund|Contact Lazada|Chat with Seller|Add to Cart|Buy again|30 Days Free Returns)/i;
 
-      let grandTotal = null;
-      let grandQty = null;
-      const summaryMatch = (text || '').match(/(?:สินค้ารวม\s*(\d+)\s*รายการ|ยอดชำระ|รวมทั้งสิ้น|คำสั่งซื้อทั้งหมด|Total)\s*[:.]?\s*[฿B8]?\s*([\d,]+\.?\d*)/i);
-      if (summaryMatch) {
-        if (summaryMatch[1]) grandQty = Number(summaryMatch[1]);
-        if (summaryMatch[2]) grandTotal = parseFloat(summaryMatch[2].replace(/,/g, ''));
+      // 2. ค้นหาราคาตามกติกาของแต่ละแพลตฟอร์ม:
+      // - Shopee: หลังคำว่า "สินค้ารวม X รายการ:"
+      // - Lazada: หลังคำว่า "Total"
+      let shopeeTotal = null;
+      let shopeeQty = null;
+      const shopeeMatch = cleanStr.match(/สินค้ารวม\s*(\d+)\s*รายการ\s*[:.]?\s*[฿B8]?\s*([\d,]+\.?\d*)/i);
+      if (shopeeMatch) {
+        if (shopeeMatch[1]) shopeeQty = Number(shopeeMatch[1]);
+        if (shopeeMatch[2]) shopeeTotal = parsePriceNum(shopeeMatch[2]);
       }
 
-      let items = [];
-      let nameBuffer = [];
+      let lazadaTotal = null;
+      const lazadaLines = rawLines;
+      for (let i = 0; i < lazadaLines.length; i++) {
+        const l = lazadaLines[i];
+        if (/^total\b/i.test(l) && !/subtotal/i.test(l)) {
+          const sameLinePrice = l.match(/(?:[฿B8]\s*)?([\d,]+\.?\d*)\s*$/);
+          if (sameLinePrice && !/^total$/i.test(l.trim())) {
+            lazadaTotal = parsePriceNum(sameLinePrice[1]);
+          } else if (i + 1 < lazadaLines.length) {
+            const nextLinePrice = lazadaLines[i + 1].match(/^[฿B8]?\s*([\d,]+\.?\d*)/);
+            if (nextLinePrice) lazadaTotal = parsePriceNum(nextLinePrice[1]);
+          }
+          if (lazadaTotal !== null) break;
+        }
+      }
+
+      // จับจำนวนจาก Qty: x หรือ x1
+      let detectedQty = shopeeQty || null;
+      const qtyMatch = cleanStr.match(/(?:qty\s*[:.]?\s*|(?:^|\s)[x×]\s*)(\d+)/i);
+      if (qtyMatch && Number(qtyMatch[1]) > 0) {
+        detectedQty = Number(qtyMatch[1]);
+      }
+
+      // 3. ค้นหาชื่อร้านค้า
       let detectedShop = defaultShop;
-
       for (let i = 0; i < Math.min(rawLines.length, 10); i++) {
         const l = rawLines[i];
         const shopHeaderMatch = l.match(/^(?:Mall|ร้านแนะนำ|LazMall|ร้านค้า)\s*[:|｜-]?\s*(.+)/i);
@@ -892,97 +893,53 @@
           detectedShop = shopHeaderMatch[1].trim();
           break;
         }
-        if (!junkLinePattern.test(l) && /(?:shop|store|official|mall|ร้าน|by\s)/i.test(l) && l.length >= 3 && l.length <= 50) {
-          detectedShop = l.replace(/^(?:ร้าน|Shop)\s*[:：-]?\s*/i, '').trim();
-          break;
+      }
+
+      // 4. ดึงชื่อสินค้าจากบรรทัดที่เข้าข่ายชื่อสินค้า (ไม่เอาเมนู/ปุ่ม/สรุปราคา)
+      const productLines = [];
+      for (const line of rawLines) {
+        if (/สินค้ารวม\s*\d+\s*รายการ/i.test(line) || /^total\b/i.test(line)) break;
+        const cleaned = line
+          .replace(/(?:ให้คะแนน|คืนเงิน\/คืนสินค้า|ซื้ออีกครั้ง|สำเร็จ)/gi, '')
+          .replace(/qty\s*[:.]?\s*\d+/gi, '')
+          .replace(/(?:^|\s)[x×]\s*\d+(?:\s|$)/gi, '')
+          .trim();
+
+        if (
+          cleaned.length >= 4 &&
+          !junkLinePattern.test(cleaned) &&
+          !/^[฿B\d\s.,=+-]+$/.test(cleaned)
+        ) {
+          productLines.push(cleaned);
         }
       }
 
-      for (let i = 0; i < rawLines.length; i++) {
-        const line = rawLines[i];
+      // เลือกบรรทัดชื่อสินค้าหลัก
+      const bestProductName = productLines.length > 0
+        ? productLines.reduce((a, b) => b.length > a.length ? b : a, productLines[0])
+        : '';
 
-        if (/สินค้ารวม\s*\d+\s*รายการ/i.test(line)) {
-          if (items.length === 0 && nameBuffer.length > 0) {
-            items.push(createEmptyDraft({
-              Platform: platform,
-              ShopName: detectedShop,
-              ProductName: nameBuffer.join(' '),
-              TotalPaid: grandTotal || '',
-              Qty: grandQty || 1
-            }));
-            nameBuffer = [];
-          }
-          break;
-        }
-
-        const linePrices = extractCandidatePrices(line);
-        const qMatch = line.match(/(?:^|\s)[x×]\s*(\d+)(?:\s|$)/i);
-        const isVariantLine = /^(?:ตัวเลือกสินค้า|ตัวเลือก|สี|ขนาด|Option|Variation)/i.test(line);
-
-        if (linePrices.length > 0 || qMatch) {
-          const priceVal = linePrices.length > 0 ? linePrices[linePrices.length - 1] : '';
-          const qtyVal = qMatch && Number(qMatch[1]) > 0 ? Number(qMatch[1]) : 1;
-
-          const inlineText = line
-            .replace(/(?:[฿B]\s*[\d,]+\.?\d*|(?:^|\s)[\d,]+\.\d{2}(?:\s|$))/g, '')
-            .replace(/(?:^|\s)[x×]\s*\d+(?:\s|$)/gi, '')
-            .replace(/(?:ให้คะแนน|คืนเงิน\/คืนสินค้า|ซื้ออีกครั้ง|สำเร็จ)/gi, '')
-            .trim();
-
-          if (inlineText.length >= 3 && !junkLinePattern.test(inlineText) && !isVariantLine && !/^\d+$/.test(inlineText)) {
-            nameBuffer.push(inlineText);
-          }
-
-          if (nameBuffer.length > 0) {
-            items.push(createEmptyDraft({
-              Platform: platform,
-              ShopName: detectedShop,
-              ProductName: nameBuffer.join(' '),
-              TotalPaid: priceVal,
-              Qty: qtyVal
-            }));
-            nameBuffer = [];
-          } else if (items.length > 0) {
-            const last = items[items.length - 1];
-            if (!last.TotalPaid && priceVal !== '') last.TotalPaid = String(priceVal);
-            if (qMatch && qtyVal > 1) last.Qty = String(qtyVal);
-          }
-          continue;
-        }
-
-        const cleanedLine = line.replace(/(?:ให้คะแนน|คืนเงิน\/คืนสินค้า|ซื้ออีกครั้ง|สำเร็จ)/gi, '').trim();
-        if (!junkLinePattern.test(cleanedLine) && !isVariantLine && !/^[฿B\d\s.,=+-]+$/.test(cleanedLine) && cleanedLine.length >= 3) {
-          if (nameBuffer.length < 2) {
-            nameBuffer.push(cleanedLine);
-          }
-        }
+      // กำหนดยอดจ่ายสุทธิ (TotalPaid) ตามกติกาที่ระบุ
+      let finalTotal = '';
+      if (platform === 'Lazada' && lazadaTotal !== null) {
+        finalTotal = String(lazadaTotal);
+      } else if (platform === 'Shopee' && shopeeTotal !== null) {
+        finalTotal = String(shopeeTotal);
+      } else if (lazadaTotal !== null) {
+        finalTotal = String(lazadaTotal);
+      } else if (shopeeTotal !== null) {
+        finalTotal = String(shopeeTotal);
       }
 
-      if (nameBuffer.length > 0) {
-        items.push(createEmptyDraft({
+      return [
+        createEmptyDraft({
           Platform: platform,
           ShopName: detectedShop,
-          ProductName: nameBuffer.join(' '),
-          TotalPaid: items.length === 0 && grandTotal ? grandTotal : '',
-          Qty: items.length === 0 && grandQty ? grandQty : 1
-        }));
-      }
-
-      // เติมราคาจากตัวเลขที่พบในภาพให้การ์ดที่ยอดจ่ายยังว่างอยู่
-      const allFoundPrices = extractCandidatePrices(text);
-      if (grandTotal && items.length === 1 && !items[0].TotalPaid) {
-        items[0].TotalPaid = String(grandTotal);
-      } else if (allFoundPrices.length > 0) {
-        let priceCursor = 0;
-        for (const it of items) {
-          if (!it.TotalPaid && priceCursor < allFoundPrices.length) {
-            it.TotalPaid = String(allFoundPrices[priceCursor]);
-            priceCursor++;
-          }
-        }
-      }
-
-      return items;
+          ProductName: bestProductName,
+          TotalPaid: finalTotal,
+          Qty: detectedQty || 1
+        })
+      ];
     }
 
     // === LOGIC: BATCH SUBMIT & DELETE ===
