@@ -65,7 +65,7 @@
         <div>
           <label class="block text-xs font-medium text-gray-500 mb-1">ค้นหาสินค้าที่เคยซื้อ</label>
           <input id="search-input" type="text" oninput="renderList()"
-            placeholder="พิมพ์ชื่อสินค้า เช่น ทิชชู่เปียก, อาหารแมว, แชมพู..."
+            placeholder="พิมพ์ชื่อสินค้าหรือชื่อร้าน เช่น ทิชชู่เปียก, อาหารแมว..."
             class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
 
@@ -103,6 +103,12 @@
 
       <!-- Compare Verdict Banner -->
       <div id="compare-verdict" class="hidden p-3.5 rounded-2xl text-sm font-medium text-center"></div>
+
+      <!-- Shops Comparison Bar for Current Search -->
+      <div id="shops-compare-box" class="hidden bg-white p-3.5 rounded-2xl shadow-sm border border-gray-100 space-y-2">
+        <p class="text-xs font-semibold text-gray-700">🏪 เปรียบเทียบราคาต่ำสุดแยกตามร้านค้า</p>
+        <div id="shops-compare-list" class="flex flex-wrap gap-1.5"></div>
+      </div>
 
       <!-- Item List -->
       <div id="loading-indicator" class="hidden text-center py-8 text-gray-400 text-sm">
@@ -148,7 +154,7 @@
             <label class="text-xs font-medium text-gray-500">ข้อความดิบทั้งหมดที่อ่านได้ (เผื่อคัดลอก)</label>
             <button type="button" onclick="document.getElementById('ocr-raw-box').classList.add('hidden')" class="text-xs text-gray-400">ซ่อน</button>
           </div>
-          <textarea id="ocr-raw-text" rows="4" readonly
+          <textarea id="ocr-raw-text" rows="5" readonly
             class="w-full p-2.5 text-xs bg-gray-50 border border-gray-200 rounded-xl text-gray-700 font-mono"></textarea>
         </div>
       </div>
@@ -169,8 +175,10 @@
               class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" />
           </div>
           <div>
-            <label class="block text-xs font-medium text-gray-600 mb-1">ชื่อร้านค้า (ถ้ามี)</label>
-            <input id="batch-shopname" type="text" placeholder="ไม่บังคับ"
+            <label class="block text-xs font-medium text-gray-600 mb-1">ร้านค้าหลัก (กรอกเพื่อใช้ทุกใบ)</label>
+            <input id="batch-shopname" type="text" list="shopname-list"
+              oninput="applyDefaultShopToEmptyCards(this.value)"
+              placeholder="เว้นว่างได้ถ้าคนละร้าน"
               class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm" />
           </div>
         </div>
@@ -179,6 +187,7 @@
         <div id="draft-items-container" class="space-y-4"></div>
 
         <datalist id="shortname-list"></datalist>
+        <datalist id="shopname-list"></datalist>
 
         <button id="submit-batch-btn" type="button" onclick="submitBatch()"
           class="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm shadow-sm transition">
@@ -278,7 +287,7 @@
         const json = await res.json();
         if (json.status === 'success') {
           allItems = json.data || [];
-          updateShortNameSuggestions();
+          updateSuggestions();
           renderList();
         } else {
           showBanner('โหลดข้อมูลไม่สำเร็จ: ' + json.message, 'error');
@@ -290,10 +299,29 @@
       }
     }
 
-    function updateShortNameSuggestions() {
-      const uniqueNames = [...new Set(allItems.map(i => i.ShortName).filter(Boolean))];
-      const datalist = document.getElementById('shortname-list');
-      datalist.innerHTML = uniqueNames.map(n => `<option value="${escapeHtml(n)}">`).join('');
+    function updateSuggestions() {
+      const uniqueShortNames = [...new Set(allItems.map(i => i.ShortName).filter(Boolean))];
+      document.getElementById('shortname-list').innerHTML = uniqueShortNames
+        .map(n => `<option value="${escapeHtml(n)}">`).join('');
+
+      const uniqueShopNames = [...new Set(allItems.map(i => i.ShopName).filter(Boolean))];
+      document.getElementById('shopname-list').innerHTML = uniqueShopNames
+        .map(s => `<option value="${escapeHtml(s)}">`).join('');
+    }
+
+    function getShopsForShortName(shortName) {
+      const key = (shortName || '').trim().toLowerCase();
+      if (!key) return [];
+      const matched = allItems.filter(i => (i.ShortName || '').trim().toLowerCase() === key && i.ShopName);
+      const shopMap = {};
+      matched.forEach(item => {
+        const shop = item.ShopName.trim();
+        const price = Number(item.UnitPrice) || 0;
+        if (!shopMap[shop] || price < shopMap[shop].bestPrice) {
+          shopMap[shop] = { shop, bestPrice: price, unit: item.Unit || 'ชิ้น' };
+        }
+      });
+      return Object.values(shopMap).sort((a, b) => a.bestPrice - b.bestPrice);
     }
 
     function renderList() {
@@ -310,10 +338,13 @@
       const container = document.getElementById('items-container');
       const summaryBox = document.getElementById('summary-box');
       const verdictBox = document.getElementById('compare-verdict');
+      const shopsBox = document.getElementById('shops-compare-box');
+      const shopsList = document.getElementById('shops-compare-list');
 
       if (filtered.length === 0) {
         summaryBox.classList.add('hidden');
         verdictBox.classList.add('hidden');
+        shopsBox.classList.add('hidden');
         container.innerHTML = `<div class="text-center py-10 text-gray-400 text-sm">ไม่พบรายการสินค้า${query ? 'สำหรับ "' + escapeHtml(query) + '"' : ''}</div>`;
         return;
       }
@@ -323,9 +354,31 @@
 
       summaryBox.classList.remove('hidden');
       document.getElementById('stat-best-price').textContent = `฿${formatNum(bestItem.UnitPrice)} / ${bestItem.Unit || 'ชิ้น'}`;
-      document.getElementById('stat-best-meta').textContent = `${bestItem.Platform} · ${formatDate(bestItem.Date)}`;
+      document.getElementById('stat-best-meta').textContent = `${bestItem.Platform}${bestItem.ShopName ? ' · ' + bestItem.ShopName : ''} · ${formatDate(bestItem.Date)}`;
       document.getElementById('stat-latest-price').textContent = `฿${formatNum(latestItem.UnitPrice)} / ${latestItem.Unit || 'ชิ้น'}`;
-      document.getElementById('stat-latest-meta').textContent = `${latestItem.Platform} · ${formatDate(latestItem.Date)}`;
+      document.getElementById('stat-latest-meta').textContent = `${latestItem.Platform}${latestItem.ShopName ? ' · ' + latestItem.ShopName : ''} · ${formatDate(latestItem.Date)}`;
+
+      // แสดงสรุปร้านค้าทั้งหมดในกลุ่มสินค้าที่ค้นหา
+      const shopSummary = {};
+      filtered.forEach(it => {
+        const sName = (it.ShopName || '').trim() || `(ไม่ระบุร้าน · ${it.Platform})`;
+        const up = Number(it.UnitPrice) || 0;
+        if (!shopSummary[sName] || up < shopSummary[sName].minPrice) {
+          shopSummary[sName] = { name: sName, minPrice: up, unit: it.Unit || 'ชิ้น', count: 0 };
+        }
+        shopSummary[sName].count++;
+      });
+      const sortedShops = Object.values(shopSummary).sort((a, b) => a.minPrice - b.minPrice);
+      if (sortedShops.length > 0 && query) {
+        shopsBox.classList.remove('hidden');
+        shopsList.innerHTML = sortedShops.map((s, i) => `
+          <span class="text-[11px] px-2.5 py-1 rounded-full border ${i === 0 ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-semibold' : 'bg-gray-50 border-gray-200 text-gray-700'}">
+            ${i === 0 ? '🏆 ' : ''}${escapeHtml(s.name)}: ฿${formatNum(s.minPrice)}/${escapeHtml(s.unit)}
+          </span>
+        `).join('');
+      } else {
+        shopsBox.classList.add('hidden');
+      }
 
       if (!isNaN(compareVal) && compareVal > 0) {
         const bestPrice = Number(bestItem.UnitPrice);
@@ -359,13 +412,13 @@
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${badgeClass}">${escapeHtml(item.Platform)}</span>
                   ${isBest ? '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">🏆 ถูกสุด</span>' : ''}
+                  ${item.ShopName ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">🏪 ${escapeHtml(item.ShopName)}</span>` : ''}
                   <span class="text-xs text-gray-400">${formatDate(item.Date)}</span>
                 </div>
                 <h3 class="text-sm font-bold text-gray-800 mt-1 truncate">${escapeHtml(item.ShortName || item.ProductName)}</h3>
                 ${item.ProductName && item.ProductName !== item.ShortName ? `<p class="text-xs text-gray-500 line-clamp-2 mt-0.5">${escapeHtml(item.ProductName)}</p>` : ''}
                 <p class="text-[11px] text-gray-400 mt-1">
                   จ่ายรวม ฿${formatNum(item.TotalPaid)} (${item.Qty} ${escapeHtml(item.Unit || 'ชิ้น')})
-                  ${item.ShopName ? ` · ร้าน ${escapeHtml(item.ShopName)}` : ''}
                 </p>
                 ${item.Note ? `<p class="text-[11px] text-amber-600 mt-0.5">📝 ${escapeHtml(item.Note)}</p>` : ''}
               </div>
@@ -382,13 +435,15 @@
 
     // === LOGIC: DRAFT CARDS MANAGEMENT ===
     function resetDrafts() {
-      draftItems = [createEmptyDraft()];
+      const defaultShop = document.getElementById('batch-shopname') ? document.getElementById('batch-shopname').value.trim() : '';
+      draftItems = [createEmptyDraft({ ShopName: defaultShop })];
       renderDraftCards();
     }
 
     function createEmptyDraft(overrides = {}) {
       return {
         Platform: overrides.Platform || 'Shopee',
+        ShopName: overrides.ShopName || '',
         ShortName: overrides.ShortName || '',
         ProductName: overrides.ProductName || '',
         TotalPaid: overrides.TotalPaid || '',
@@ -399,8 +454,26 @@
     }
 
     function addDraftCard(overrides = {}) {
-      draftItems.push(createEmptyDraft(overrides));
+      const defaultShop = document.getElementById('batch-shopname').value.trim();
+      draftItems.push(createEmptyDraft({ ShopName: defaultShop, ...overrides }));
       renderDraftCards();
+    }
+
+    function applyDefaultShopToEmptyCards(val) {
+      draftItems.forEach((it, idx) => {
+        if (!it._shopEdited) {
+          it.ShopName = val;
+          const inputEl = document.getElementById(`draft-shop-${idx}`);
+          if (inputEl) inputEl.value = val;
+        }
+      });
+    }
+
+    function selectSuggestedShop(index, shopName) {
+      draftItems[index].ShopName = shopName;
+      draftItems[index]._shopEdited = true;
+      const inputEl = document.getElementById(`draft-shop-${index}`);
+      if (inputEl) inputEl.value = shopName;
     }
 
     function removeDraftCard(index) {
@@ -414,6 +487,12 @@
 
     function updateDraftField(index, field, value) {
       draftItems[index][field] = value;
+      if (field === 'ShopName') {
+        draftItems[index]._shopEdited = true;
+      }
+      if (field === 'ShortName') {
+        updateRelatedShopsHint(index, value);
+      }
       if (field === 'TotalPaid' || field === 'Qty' || field === 'Unit') {
         const total = parseFloat(draftItems[index].TotalPaid) || 0;
         const qty = parseFloat(draftItems[index].Qty) || 1;
@@ -424,6 +503,25 @@
       }
     }
 
+    function updateRelatedShopsHint(index, shortName) {
+      const hintEl = document.getElementById(`draft-shop-hints-${index}`);
+      if (!hintEl) return;
+      const relatedShops = getShopsForShortName(shortName);
+      if (relatedShops.length === 0) {
+        hintEl.innerHTML = '';
+        hintEl.classList.add('hidden');
+        return;
+      }
+      hintEl.classList.remove('hidden');
+      hintEl.innerHTML = `<span class="text-[10px] text-gray-500">ร้านที่เคยซื้อสินค้านี้: </span>` +
+        relatedShops.map(s => `
+          <button type="button" onclick="selectSuggestedShop(${index}, '${escapeHtml(s.shop)}')"
+            class="text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">
+            🏪 ${escapeHtml(s.shop)} (฿${formatNum(s.bestPrice)})
+          </button>
+        `).join(' ');
+    }
+
     function renderDraftCards() {
       document.getElementById('draft-count').textContent = draftItems.length;
       const container = document.getElementById('draft-items-container');
@@ -432,6 +530,7 @@
         const total = parseFloat(item.TotalPaid) || 0;
         const qty = parseFloat(item.Qty) || 1;
         const up = qty > 0 ? total / qty : 0;
+        const relatedShops = getShopsForShortName(item.ShortName);
 
         return `
           <div class="p-3.5 rounded-2xl border border-gray-200 bg-gray-50/60 space-y-2.5">
@@ -456,6 +555,22 @@
                 oninput="updateDraftField(${idx}, 'ShortName', this.value)"
                 placeholder="เช่น ทิชชู่เปียก, อาหารแมว, แชมพู"
                 class="w-full px-3 py-1.5 bg-white border border-gray-200 rounded-xl text-sm" />
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-medium text-gray-600 mb-0.5">ชื่อร้านค้า (แยกแต่ละรายการได้)</label>
+              <input id="draft-shop-${idx}" type="text" list="shopname-list" value="${escapeHtml(item.ShopName)}"
+                oninput="updateDraftField(${idx}, 'ShopName', this.value)"
+                placeholder="ระบุชื่อร้านค้า เพื่อเทียบราคาหลายร้านในสินค้าเดียวกัน"
+                class="w-full px-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
+              <div id="draft-shop-hints-${idx}" class="${relatedShops.length > 0 ? 'flex flex-wrap items-center gap-1 mt-1.5' : 'hidden flex-wrap items-center gap-1 mt-1.5'}">
+                ${relatedShops.length > 0 ? `<span class="text-[10px] text-gray-500">ร้านที่เคยซื้อสินค้านี้: </span>` + relatedShops.map(s => `
+                  <button type="button" onclick="selectSuggestedShop(${idx}, '${escapeHtml(s.shop)}')"
+                    class="text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">
+                    🏪 ${escapeHtml(s.shop)} (฿${formatNum(s.bestPrice)})
+                  </button>
+                `).join(' ') : ''}
+              </div>
             </div>
 
             <div>
@@ -522,6 +637,7 @@
 
       let allRawTexts = [];
       let extractedItems = [];
+      const defaultShop = document.getElementById('batch-shopname').value.trim();
 
       try {
         const worker = await Tesseract.createWorker('tha+eng', 1, {
@@ -538,7 +654,7 @@
           statusText.textContent = `กำลังอ่านรูปที่ ${i + 1} จาก ${files.length}...`;
           const { data: { text } } = await worker.recognize(files[i]);
           allRawTexts.push(`--- รูปที่ ${i + 1} ---\n${text.trim()}`);
-          const itemsFromImage = parseMultiItemsFromOCR(text);
+          const itemsFromImage = parseMultiItemsFromOCR(text, defaultShop);
           extractedItems.push(...itemsFromImage);
         }
 
@@ -548,7 +664,6 @@
         rawBox.classList.remove('hidden');
 
         if (extractedItems.length > 0) {
-          // ถ้าการ์ดแรกยังว่างอยู่ ให้แทนที่ทั้งหมดเลย
           const isFirstEmpty = draftItems.length === 1 && !draftItems[0].ProductName && !draftItems[0].TotalPaid;
           if (isFirstEmpty) {
             draftItems = extractedItems;
@@ -558,7 +673,7 @@
           renderDraftCards();
           showBanner(`สแกนพบ ${extractedItems.length} รายการ! กรุณาตรวจสอบและใส่ "ชื่อเรียกสั้น" ก่อนกดบันทึก`, 'success');
         } else {
-          showBanner('สแกนข้อความสำเร็จ แต่ไม่พบตัวเลขราคาอัตโนมัติ กรุณากรอกข้อมูลด้านล่าง', 'warn');
+          showBanner('สแกนข้อความสำเร็จ แต่ไม่พบรายการอัตโนมัติ กรุณากรอกข้อมูลด้านล่าง', 'warn');
         }
       } catch (err) {
         showBanner('เกิดข้อผิดพลาดในการสแกนภาพ: ' + err.message, 'error');
@@ -568,7 +683,7 @@
       }
     }
 
-    function parseMultiItemsFromOCR(text) {
+    function parseMultiItemsFromOCR(text, defaultShop = '') {
       const lower = text.toLowerCase();
       let platform = 'Shopee';
       if (lower.includes('lazada') || lower.includes('ลาซาด้า')) {
@@ -577,194 +692,9 @@
         platform = 'Shopee';
       }
 
-      const ignorePattern = /(^\d{1,2}:\d{2}|สินค้ารวม|ยอดชำระ|รวมทั้งสิ้น|ให้คะแนน|คืนเงิน|คืนสินค้า|ซื้ออีกครั้ง|สำเร็จ|ที่ต้องได้รับ|ที่ต้องจัดส่ง|ที่ต้องชำระ|ตัวเลือกสินค้า|โค้ดส่วนลด|Coins|Shopee|Lazada|แชทเลย|ดูร้านค้า|^[฿B\d\s.,=+-]+$)/i;
-      const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+      const rawLines = text.split('\n').map(l => l.trim()).filter(Boolean);
+      const junkLinePattern = /(^\d{1,2}:\d{2}|ให้คะแนน|คืนเงิน|คืนสินค้า|ซื้ออีกครั้ง|สำเร็จ|ที่ต้องได้รับ|ที่ต้องจัดส่ง|ที่ต้องชำระ|โค้ดส่วนลด|Coins|Shopee|Lazada|แชทเลย|ดูร้านค้า|รายละเอียดคำสั่งซื้อ|ช่องทางการชำระเงิน|หมายเลขคำสั่งซื้อ|เวลาที่สั่งซื้อ|เวลาที่ชำระเงิน|ยอดรวมสินค้า|ค่าจัดส่ง|ส่วนลดค่าจัดส่ง|รวมทั้งสิ้น|ยอดชำระ|คำสั่งซื้อทั้งหมด)/i;
 
-      // ตรวจจับรูปแบบหลายรายการใน 1 ภาพ (เช่น บรรทัดที่มีราคา ฿xx หรือ Bxx หลายบรรทัด)
-      let items = [];
-      let pendingName = '';
-      let pendingQty = 1;
-
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-
-        // จับจำนวน เช่น x2, × 3
-        const qMatch = line.match(/(?:^|\s)[x×]\s*(\d+)(?:\s|$)/i);
-        if (qMatch && Number(qMatch[1]) > 0) {
-          pendingQty = Number(qMatch[1]);
-        }
-
-        // ตรวจว่าบรรทัดนี้เป็นราคาสุทธิรวมทั้งออเดอร์หรือไม่ (ถ้าเจอให้หยุด/อัปเดตยอดรวม)
-        const orderTotalMatch = line.match(/(?:สินค้ารวม\s*\d+\s*รายการ|ยอดชำระ|รวมทั้งสิ้น|คำสั่งซื้อทั้งหมด)\s*[:.]?\s*[฿B]?\s*([\d,]+\.?\d*)/i);
-        if (orderTotalMatch) {
-          const totalVal = parseFloat(orderTotalMatch[1].replace(/,/g, ''));
-          const qtyTotalMatch = line.match(/สินค้ารวม\s*(\d+)\s*รายการ/i);
-          if (items.length === 1 && !isNaN(totalVal) && totalVal > 0) {
-            items[0].TotalPaid = totalVal;
-            if (qtyTotalMatch && Number(qtyTotalMatch[1]) > 0) {
-              items[0].Qty = Number(qtyTotalMatch[1]);
-            }
-          } else if (items.length === 0 && pendingName && !isNaN(totalVal)) {
-            items.push(createEmptyDraft({
-              Platform: platform,
-              ProductName: pendingName,
-              TotalPaid: totalVal,
-              Qty: qtyTotalMatch ? Number(qtyTotalMatch[1]) : pendingQty
-            }));
-          }
-          continue;
-        }
-
-        // จับราคาต่อรายการ เช่น ฿92, B137, ฿129.50
-        const priceMatch = line.match(/(?:฿|\bB)\s*([\d,]+\.?\d*)/);
-        if (priceMatch && !ignorePattern.test(line)) {
-          const priceVal = parseFloat(priceMatch[1].replace(/,/g, ''));
-          if (!isNaN(priceVal) && priceVal > 0) {
-            // ตัดส่วนราคาออกจากบรรทัด เผื่อชื่อสินค้าอยู่บรรทัดเดียวกับราคา
-            const cleanInlineName = line.replace(/(?:฿|\bB)\s*[\d,]+\.?\d*.*/g, '').trim();
-            const finalName = cleanInlineName.length >= 6 ? cleanInlineName : pendingName;
-            if (finalName) {
-              items.push(createEmptyDraft({
-                Platform: platform,
-                ProductName: finalName,
-                TotalPaid: priceVal,
-                Qty: pendingQty
-              }));
-              pendingName = '';
-              pendingQty = 1;
-              continue;
-            }
-          }
-        }
-
-        // เก็บชื่อสินค้าที่ยาวพอสมควรไว้จับคู่กับราคาบรรทัดถัดไป
-        if (line.length >= 8 && !ignorePattern.test(line)) {
-          if (line.length > pendingName.length) {
-            pendingName = line;
-          }
-        }
-      }
-
-      // Fallback กรณีไม่พบคู่ราคาเลย ให้สร้าง 1 การ์ดจากบรรทัดที่ยาวที่สุด
-      if (items.length === 0 && pendingName) {
-        items.push(createEmptyDraft({
-          Platform: platform,
-          ProductName: pendingName,
-          Qty: pendingQty
-        }));
-      }
-
-      return items;
-    }
-
-    // === LOGIC: BATCH SUBMIT & DELETE ===
-    async function submitBatch() {
-      const url = getScriptUrl();
-      if (!url) {
-        openSettings();
-        return;
-      }
-
-      const dateVal = document.getElementById('batch-date').value;
-      const shopVal = document.getElementById('batch-shopname').value.trim();
-
-      // ตรวจสอบความครบถ้วน
-      for (let i = 0; i < draftItems.length; i++) {
-        const it = draftItems[i];
-        if (!it.ShortName.trim() && !it.ProductName.trim()) {
-          showBanner(`กรุณากรอกชื่อสินค้าในรายการที่ #${i + 1}`, 'warn');
-          return;
-        }
-        if (!it.TotalPaid || Number(it.TotalPaid) <= 0) {
-          showBanner(`กรุณากรอกยอดจ่ายสุทธิในรายการที่ #${i + 1}`, 'warn');
-          return;
-        }
-      }
-
-      const btn = document.getElementById('submit-batch-btn');
-      btn.disabled = true;
-
-      let successCount = 0;
-      try {
-        for (let i = 0; i < draftItems.length; i++) {
-          btn.textContent = `⏳ กำลังบันทึก (${i + 1}/${draftItems.length})...`;
-          const it = draftItems[i];
-          const payload = {
-            action: 'add',
-            Date: dateVal,
-            Platform: it.Platform,
-            ShortName: it.ShortName.trim() || it.ProductName.trim(),
-            ProductName: it.ProductName.trim(),
-            ShopName: shopVal,
-            TotalPaid: parseFloat(it.TotalPaid) || 0,
-            Qty: parseFloat(it.Qty) || 1,
-            Unit: it.Unit.trim() || 'ชิ้น',
-            Note: it.Note.trim()
-          };
-
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify(payload)
-          });
-          const json = await res.json();
-          if (json.status === 'success') {
-            successCount++;
-          }
-        }
-
-        if (successCount > 0) {
-          showBanner(`บันทึกสำเร็จ ${successCount} รายการลง Google Sheets เรียบร้อย!`, 'success');
-          document.getElementById('batch-shopname').value = '';
-          document.getElementById('ocr-raw-box').classList.add('hidden');
-          resetDrafts();
-          await loadData();
-          switchTab('check');
-        }
-      } catch (err) {
-        showBanner('เกิดข้อผิดพลาดระหว่างบันทึก: ' + err.message, 'error');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = '💾 บันทึกทั้งหมดลง Google Sheets';
-      }
-    }
-
-    async function deleteItem(id) {
-      if (!confirm('ต้องการลบรายการนี้ใช่หรือไม่?')) return;
-      const url = getScriptUrl();
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'delete', id: id })
-        });
-        const json = await res.json();
-        if (json.status === 'success') {
-          showBanner('ลบรายการเรียบร้อย', 'success');
-          loadData();
-        }
-      } catch (err) {
-        showBanner('ลบไม่สำเร็จ: ' + err.message, 'error');
-      }
-    }
-
-    // === HELPERS ===
-    function formatNum(n) {
-      return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-
-    function formatDate(d) {
-      if (!d) return '-';
-      const dt = new Date(d);
-      if (isNaN(dt)) return d;
-      return dt.toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: '2-digit' });
-    }
-
-    function escapeHtml(str) {
-      return String(str || '').replace(/[&<>"']/g, m => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[m]));
-    }
-  </script>
-</body>
-</html>
+      let grandTotal = null;
+      let grandQty = null;
+      const summaryMatch = text.match(/(?:สินค้ารวม\s*(\d+)\s*รายการ|ยอดชำระ|รวมทั้งสิ้น|คำสั่งซื้อทั้งหมด|Total)\s*[:.]?\s*[฿B8]?\s*([\d,]+\.?\d*)/i);
