@@ -603,7 +603,7 @@
                 class="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-xl text-xs" />
               <div id="draft-shop-hints-${idx}" class="${relatedShops.length > 0 ? 'flex flex-wrap items-center gap-1 mt-1' : 'hidden flex-wrap items-center gap-1 mt-1'}">
                 ${relatedShops.length > 0 ? `<span class="text-[10px] text-gray-500">ร้านที่เคยซื้อ: </span>` + relatedShops.map(s => `
-                  <button type="button" onclick="selectSuggestedShop(${index}, '${escapeHtml(s.shop)}')"
+                  <button type="button" onclick="selectSuggestedShop(${idx}, '${escapeHtml(s.shop)}')"
                     class="text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">
                     🏪 ${escapeHtml(s.shop)} (฿${formatNum(s.bestPrice)})
                   </button>
@@ -821,7 +821,6 @@
       }
     }
 
-    // แยกตัวเลขจากข้อความราคา โดยรองรับทั้ง ฿245, B245, ฿496.00 และตัวเลขติดคำว่า สินค้ารวม / Total
     function parsePriceNum(raw) {
       if (!raw) return null;
       const cleaned = String(raw).replace(/,/g, '').trim();
@@ -834,7 +833,6 @@
       const cleanStr = text || '';
       const lower = cleanStr.toLowerCase();
 
-      // 1. ระบุแพลตฟอร์มจากคำสำคัญ
       let platform = 'Shopee';
       if (
         lower.includes('lazada') ||
@@ -850,9 +848,6 @@
       const rawLines = cleanStr.split('\n').map(l => l.trim()).filter(Boolean);
       const junkLinePattern = /(^\d{1,2}:\d{2}|ให้คะแนน|คืนเงิน|คืนสินค้า|ซื้ออีกครั้ง|สำเร็จ|ที่ต้องได้รับ|ที่ต้องจัดส่ง|ที่ต้องชำระ|โค้ดส่วนลด|Coins|Shopee|Lazada|แชทเลย|ดูร้านค้า|รายละเอียดคำสั่งซื้อ|ช่องทางการชำระเงิน|หมายเลขคำสั่งซื้อ|เวลาที่สั่งซื้อ|เวลาที่ชำระเงิน|ยอดรวมสินค้า|ค่าจัดส่ง|ส่วนลดค่าจัดส่ง|Order Summary|Subtotal|Shipping Fee|Item Discount|Lazada Discount|Shipping Fee Voucher|Return\/Refund|Contact Lazada|Chat with Seller|Add to Cart|Buy again|30 Days Free Returns)/i;
 
-      // 2. ค้นหาราคาตามกติกาของแต่ละแพลตฟอร์ม:
-      // - Shopee: หลังคำว่า "สินค้ารวม X รายการ:"
-      // - Lazada: หลังคำว่า "Total"
       let shopeeTotal = null;
       let shopeeQty = null;
       const shopeeMatch = cleanStr.match(/สินค้ารวม\s*(\d+)\s*รายการ\s*[:.]?\s*[฿B8]?\s*([\d,]+\.?\d*)/i);
@@ -862,29 +857,26 @@
       }
 
       let lazadaTotal = null;
-      const lazadaLines = rawLines;
-      for (let i = 0; i < lazadaLines.length; i++) {
-        const l = lazadaLines[i];
+      for (let i = 0; i < rawLines.length; i++) {
+        const l = rawLines[i];
         if (/^total\b/i.test(l) && !/subtotal/i.test(l)) {
           const sameLinePrice = l.match(/(?:[฿B8]\s*)?([\d,]+\.?\d*)\s*$/);
           if (sameLinePrice && !/^total$/i.test(l.trim())) {
             lazadaTotal = parsePriceNum(sameLinePrice[1]);
-          } else if (i + 1 < lazadaLines.length) {
-            const nextLinePrice = lazadaLines[i + 1].match(/^[฿B8]?\s*([\d,]+\.?\d*)/);
+          } else if (i + 1 < rawLines.length) {
+            const nextLinePrice = rawLines[i + 1].match(/^[฿B8]?\s*([\d,]+\.?\d*)/);
             if (nextLinePrice) lazadaTotal = parsePriceNum(nextLinePrice[1]);
           }
           if (lazadaTotal !== null) break;
         }
       }
 
-      // จับจำนวนจาก Qty: x หรือ x1
       let detectedQty = shopeeQty || null;
       const qtyMatch = cleanStr.match(/(?:qty\s*[:.]?\s*|(?:^|\s)[x×]\s*)(\d+)/i);
       if (qtyMatch && Number(qtyMatch[1]) > 0) {
         detectedQty = Number(qtyMatch[1]);
       }
 
-      // 3. ค้นหาชื่อร้านค้า
       let detectedShop = defaultShop;
       for (let i = 0; i < Math.min(rawLines.length, 10); i++) {
         const l = rawLines[i];
@@ -895,7 +887,6 @@
         }
       }
 
-      // 4. ดึงชื่อสินค้าจากบรรทัดที่เข้าข่ายชื่อสินค้า (ไม่เอาเมนู/ปุ่ม/สรุปราคา)
       const productLines = [];
       for (const line of rawLines) {
         if (/สินค้ารวม\s*\d+\s*รายการ/i.test(line) || /^total\b/i.test(line)) break;
@@ -914,12 +905,10 @@
         }
       }
 
-      // เลือกบรรทัดชื่อสินค้าหลัก
       const bestProductName = productLines.length > 0
         ? productLines.reduce((a, b) => b.length > a.length ? b : a, productLines[0])
         : '';
 
-      // กำหนดยอดจ่ายสุทธิ (TotalPaid) ตามกติกาที่ระบุ
       let finalTotal = '';
       if (platform === 'Lazada' && lazadaTotal !== null) {
         finalTotal = String(lazadaTotal);
@@ -947,21 +936,32 @@
       const url = getScriptUrl();
       if (!url) {
         openSettings();
+        showBanner('กรุณากรอก Google Apps Script URL ก่อนบันทึก', 'warn');
         return;
       }
 
-      const dateVal = document.getElementById('batch-date').value;
-      const fallbackShop = document.getElementById('batch-shopname').value.trim();
+      const dateVal = document.getElementById('batch-date').value || new Date().toISOString().slice(0, 10);
+      const fallbackShop = (document.getElementById('batch-shopname').value || '').trim();
       const currentItems = draftItems.map((_, idx) => readDraftFromDOM(idx)).filter(Boolean);
+
+      if (currentItems.length === 0) {
+        showBanner('ไม่มีรายการสินค้าให้บันทึก', 'warn');
+        return;
+      }
 
       for (let i = 0; i < currentItems.length; i++) {
         const it = currentItems[i];
-        if (!it.ShortName.trim() && !it.ProductName.trim()) {
-          showBanner(`กรุณากรอกชื่อสินค้าในรายการที่ #${i + 1}`, 'warn');
+        const sName = (it.ShortName || '').trim();
+        const pName = (it.ProductName || '').trim();
+        const rawPaid = String(it.TotalPaid || '').replace(/,/g, '').trim();
+        const paidNum = parseFloat(rawPaid);
+
+        if (!sName && !pName) {
+          showBanner(`กรุณากรอกชื่อเรียกสั้นหรือชื่อสินค้าในรายการที่ #${i + 1}`, 'warn');
           return;
         }
-        if (it.TotalPaid === '' || it.TotalPaid === null || isNaN(Number(it.TotalPaid)) || Number(it.TotalPaid) < 0) {
-          showBanner(`กรุณากรอกยอดจ่าย (฿) ในรายการที่ #${i + 1}`, 'warn');
+        if (rawPaid === '' || isNaN(paidNum) || paidNum <= 0) {
+          showBanner(`กรุณากรอกยอดจ่าย (฿) มากกว่า 0 ในรายการที่ #${i + 1}`, 'warn');
           return;
         }
       }
@@ -975,16 +975,19 @@
         for (let i = 0; i < currentItems.length; i++) {
           btn.textContent = `⏳ กำลังบันทึก (${i + 1}/${currentItems.length})...`;
           const it = currentItems[i];
+          const paidNum = parseFloat(String(it.TotalPaid).replace(/,/g, '').trim()) || 0;
+          const qtyNum = parseFloat(String(it.Qty || '1').replace(/,/g, '').trim()) || 1;
+
           const payload = {
             action: 'add',
             Date: dateVal,
-            Platform: it.Platform,
-            ShortName: it.ShortName.trim() || it.ProductName.trim(),
-            ProductName: it.ProductName.trim(),
-            ShopName: (it.ShopName || fallbackShop).trim(),
-            TotalPaid: parseFloat(it.TotalPaid) || 0,
-            Qty: parseFloat(it.Qty) || 1,
-            Unit: (it.Unit || 'ชิ้น').trim() || 'ชิ้น',
+            Platform: it.Platform || 'Shopee',
+            ShortName: (it.ShortName || '').trim() || (it.ProductName || '').trim(),
+            ProductName: (it.ProductName || '').trim(),
+            ShopName: ((it.ShopName || '').trim() || fallbackShop),
+            TotalPaid: paidNum,
+            Qty: qtyNum > 0 ? qtyNum : 1,
+            Unit: ((it.Unit || '').trim() || 'ชิ้น'),
             Note: (it.Note || '').trim()
           };
 
@@ -993,7 +996,19 @@
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify(payload)
           });
-          const json = await res.json();
+
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+
+          const textRes = await res.text();
+          let json;
+          try {
+            json = JSON.parse(textRes);
+          } catch (_) {
+            throw new Error('ไม่ได้รับ JSON จาก Apps Script (ตรวจสอบการ Deploy เป็น Anyone)');
+          }
+
           if (json.status === 'success') {
             successCount++;
           } else {
@@ -1012,7 +1027,7 @@
           showBanner('บันทึกลง Google Sheets ไม่สำเร็จ: ' + (lastError || 'ตรวจสอบสิทธิ์ Web App เป็น Anyone'), 'error');
         }
       } catch (err) {
-        showBanner('ส่งข้อมูลไป Google Sheets ไม่สำเร็จ: ' + err.message, 'error');
+        showBanner('ส่งข้อมูลไป Google Sheets ไม่สำเร็จ: ' + (err && err.message ? err.message : 'ไม่ทราบสาเหตุ'), 'error');
       } finally {
         btn.disabled = false;
         btn.textContent = '💾 บันทึกทั้งหมดลง Google Sheets';
